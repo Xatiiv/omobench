@@ -348,44 +348,26 @@ re-running anything.
 
 ## Comparison questions
 
-"Comparable" is not a property of two runs. It is a property of two runs **and
-a question**. Asking which of two machines is faster requires the model and the
-workload to match and requires the hardware to differ; calling that pair
-incomparable because their hardware differs answers a question nobody asked.
+The question applies to the side-by-side view. The leaderboard always uses
+**Same workload across setups**. The [comparison guide](comparing-results.md)
+explains the matching rules and how to inspect missing evidence.
 
-| Question | Meant to differ | Held fixed |
-| --- | --- | --- |
-| Repeat of the same setup | nothing | everything |
-| Different hardware | the machine, and how the weights sat on it | model, weights, quantization, workload, tokenizer |
-| Different serving runtime | the engine and its build, and the placement | model, weights, workload |
-| Different model | model, weights, quantization, tokenizer | workload, placement |
+| Question | What to look for |
+| --- | --- |
+| Same workload across setups | Compare complete systems. Match model, typed weights, quantization, tokenizer source and revision, context length and split placement. |
+| Repeat of the same setup | Also match serving hardware, OS, device, placement, runtime builds, settings and arguments. |
+| Different hardware | Require a recorded hardware difference. Check for simultaneous changes in runtime, settings or placement. |
+| Different serving runtime | Require a build or engine change on matching hardware. Inspect settings and placement separately. |
+| Explore models | Inspect different models, weights or tokenizers with the same context length and compatible placement. |
+| Workloads on matching hardware | Keep the serving CPU, RAM and inference devices fixed. Models, context lengths, settings and placement can vary. |
 
-Three outcomes:
+Every question holds the benchmark profile and checksum, runner version,
+transport and serving arrangement fixed. A Windows–WSL bridge adds latency
+that remains in the measurements, so a bridged result cannot be compared
+with a direct one.
 
-- **Directly comparable** — every dimension matches. Only these are ranked.
-- **Comparable, with qualifications** — the runs differ only where the question
-  meant them to, or something needed is not recorded. Look side by side; the
-  qualification is stated.
-- **Not comparable for this question** — they differ somewhere the question
-  holds fixed.
-
-**Ranking is stricter than looking**, and the leaderboard is unchanged: it
-ranks runs of the same declared workload whatever question is selected above
-it. Hardware, engine build and execution device have always been free to vary
-there — that is what the leaderboard is for.
-
-Some things never vary, under any question. A bridged run is never comparable
-with a direct one, because a relay sits inside every request it made and its
-cost was never subtracted. Serving on one machine while measuring on another
-is likewise an arrangement rather than a setting.
-
-Two distinctions worth knowing. *Unrecorded is not different*: two results that
-both omit a tokenizer agree about it rather than disagreeing. *Quantization is
-the exception* — both omitting it still blocks a ranking, because it changes
-the numbers too much to set aside.
-
-**Why this comparison?** shows, for every run placed beside the reference, the
-reasons behind the verdict, the information nobody recorded, and the
-differences that remain. There is no composite score and no universal
-threshold: token rates across different models are not a measure of the same
-work, and nothing here pretends otherwise.
+The first two views show percentage differences for eligible pairs. The other
+four show measurements with qualifications. **Why this comparison?** explains
+the differences and missing facts. Excluded runs have a reason. Token rates
+across different models cannot establish how much useful work was done or
+how good the answers were.

@@ -41,8 +41,8 @@ export function placementLabel(result: ResultRecord): string {
 // declared it. "Not recorded" is its own answer: a 1.0 result never collected
 // it, and a 1.1 result only has it if somebody wrote it down.
 export function contextLabel(result: ResultRecord): string {
-  const setting = result.serving?.settings.find((entry) => entry.name === "context_length");
-  return setting ? `${setting.value} tokens` : "Not recorded";
+  const value = context(result);
+  return value ? `${value} tokens` : "Not recorded";
 }
 
 export function quantizationLabel(result: ResultRecord): string {
@@ -64,82 +64,84 @@ export function tokenizerLabel(result: ResultRecord): string {
   if (!result.tokenizer) return "Not recorded";
   const loaded = result.tokenizer.loaded === "loaded-before-run"
     ? "loaded before the run" : "not loaded by OmoBench";
-  return `${result.tokenizer.source} · ${loaded}`;
+  return `${result.tokenizer.source} · ${result.tokenizer.revision ?? "revision not recorded"} · ${loaded}`;
 }
 
-// --- Is this a comparison worth looking at? --------------------------------
-//
-// "Comparable" is not a property of two runs. It is a property of two runs and
-// a question. Asking which of two machines is faster requires the model and
-// the workload to match and *requires* the hardware to differ; judging that
-// pair incomparable because their hardware differs answers a question nobody
-// asked. So the question comes in, and the answer says what it assumed.
-//
-// Three outcomes, and the strictest one is unchanged from what the leaderboard
-// already required. Ranking means every dimension matches. Qualified means the
-// runs differ only where the question meant them to, or something needed is
-// simply not recorded -- look at them side by side, with the qualification
-// stated. Unsuitable means they differ somewhere the question holds fixed.
-
-export type ComparisonQuestion = "exact" | "hardware" | "runtime" | "model" | "workload";
+// The leaderboard assesses the workload. A repeat additionally holds the
+// recorded setup fixed. Exploratory questions never change leaderboard entry.
+export type ComparisonQuestion = "setups" | "exact" | "hardware" | "runtime" | "model" | "workload";
 export type Suitability = "ranking" | "qualified" | "unsuitable";
 
 export const comparisonQuestions: Record<ComparisonQuestion, { title: string; detail: string }> = {
+  setups: {
+    title: "Same workload across setups",
+    detail: "Compare whole setups on the leaderboard workload. Hardware, runtime and settings can all affect the result.",
+  },
   exact: {
     title: "Repeat of the same setup",
-    detail: "Everything matches: the same model, weights, quantization, workload, runtime, "
-      + "placement and transport. Only these can be ranked against each other.",
+    detail: "Check that the workload, serving hardware, runtime build, placement and recorded settings match. Matching records cannot prove it was the same physical machine.",
   },
   hardware: {
-    title: "Different hardware, same everything else",
-    detail: "The machines are meant to differ. The model, its weights and quantization, the "
-      + "workload and the tokenizer are held fixed, so what is left to explain the difference "
-      + "is the hardware and how the weights sat on it.",
+    title: "Different hardware",
+    detail: "Compare different recorded hardware on the same workload. Check for changes in runtime, placement and settings before attributing a difference to hardware.",
   },
   runtime: {
     title: "Different serving runtime",
-    detail: "The engine and its build are meant to differ. The model, workload and hardware are "
-      + "held fixed.",
+    detail: "Compare engine or application builds on matching serving hardware. Check placement and settings for other changes.",
   },
   model: {
-    title: "Different model",
-    detail: "The models are meant to differ. Token rates across different models do not measure "
-      + "the same semantic work: a token is not a unit of meaning, and two models do not spend "
-      + "them alike.",
+    title: "Explore models",
+    detail: "Explore models on the same benchmark profile. Token rates across models do not measure the same semantic work or answer quality.",
   },
   workload: {
-    title: "Different workloads on the same machine",
-    detail: "The machine is held fixed and the workloads are meant to differ. This asks what one "
-      + "computer does across the things it could be asked to run. It does not rank the models "
-      + "against each other: a token is not a unit of meaning, two models do not spend tokens "
-      + "alike, and none of these numbers says anything about the quality of an answer.",
+    title: "Workloads on matching hardware",
+    detail: "Keep the recorded CPU, RAM and inference devices fixed. Explore workloads on that hardware. Speed cannot tell you the quality of an answer.",
   },
 };
 
 type Dimension = {
   id: string;
   label: string;
-  // The questions that intend this dimension to differ. Empty means no
-  // question does: a difference here is never the point of a comparison.
   varies: ComparisonQuestion[];
   value: (result: ResultRecord) => string | null;
-  // The short statement the leaderboard has always shown when this dimension
-  // stands in the way. Kept verbatim so the rule reads the same as it did.
   blocker: string;
-  // Reported when it differs, but never a reason to refuse. The leaderboard
-  // has always been "the same declared workload on different setups", so the
-  // machine, the engine build and the device vary freely in every question;
-  // saying so is useful, gating on it would not be.
-  informational?: boolean;
-  // Questions under which an otherwise-informational dimension is held fixed.
-  // Asking what one machine does across workloads is not a question two
-  // machines can answer, so the hardware stops being a free variable there.
-  fixedFor?: ComparisonQuestion[];
-  // A dimension neither run records is usually an agreement about silence.
-  // Quantization is the exception: it changes the numbers enough that two runs
-  // which both omit it cannot be ranked against each other.
-  requiredOnBoth?: boolean;
+  group?: "hardware" | "runtime";
+  // Optional details (e.g. installed RAM alongside reported RAM) can be
+  // absent on both sides. One-sided evidence cannot establish a fixed match.
+  optional?: boolean;
 };
+
+const machineChanges: ComparisonQuestion[] = ["setups", "hardware", "model"];
+const softwareChanges: ComparisonQuestion[] = ["setups", "hardware", "runtime", "model", "workload"];
+
+function gpuLayout(r: ResultRecord): string | null {
+  if (r.executionDevice === "cpu") return "CPU only";
+  if (!r.hardware.gpus.length || r.hardware.gpus.some(g => !g.model || !g.count || !g.memoryGb)) return null;
+  // Compare inference cards only. Ignore enumeration order, preserve each
+  // model's count and capacity. Two 8 GB cards are not one 16 GB card.
+  return r.hardware.gpus.map(g => `${g.count} × ${g.vendor ?? "unspecified"} ${g.model} (${g.memoryGb} GB each)`)
+    .sort().join(" + ");
+}
+
+function context(r: ResultRecord): string | null {
+  const values = r.serving?.settings.filter(s => s.name === "context_length");
+  if (values?.length !== 1 || values[0].provenance === "unknown") return null;
+  const tokens = Number(values[0].value);
+  return Number.isSafeInteger(tokens) && tokens > 0 ? String(tokens) : null;
+}
+
+function settings(r: ResultRecord): string | null {
+  if (!r.serving) return null;
+  const rest = r.serving.settings.filter(s => s.name !== "context_length");
+  if (rest.some(s => !s.value.trim() || s.provenance === "unknown")) return null;
+  return JSON.stringify(rest.map(s => [s.name, s.value]).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
+}
+
+function tokenizerRevision(r: ResultRecord): string | null {
+  if (r.tokenizer?.loaded !== "loaded-before-run") return null;
+  const value = r.tokenizer.revision;
+  return value && /^(?:[a-f0-9]{40}|local-sha256:[a-f0-9]{64})$/i.test(value) ? value.toLowerCase() : null;
+}
 
 const dimensions: Dimension[] = [
   // Fixed under every question. The workload has to be the same workload, and
@@ -166,7 +168,7 @@ const dimensions: Dimension[] = [
     value: (r) => r.serving?.relationship ?? "same-host",
   },
 
-  // The model and the bytes behind it. Only a question about models lets these
+  // The model and the bytes behind it. Only exploration of models and workloads lets these
   // differ, and then only with the warning that token rates across models do
   // not measure the same work.
   { id: "model", label: "Model", varies: ["model", "workload"], blocker: "Different model",
@@ -181,13 +183,17 @@ const dimensions: Dimension[] = [
   },
   {
     id: "quantization", label: "Quantization", varies: ["model", "workload"],
-    blocker: "Different quantization", requiredOnBoth: true,
+    blocker: "Different quantization",
     value: (r) => (r.quantization?.trim() ? r.quantization : null),
   },
   {
     id: "tokenizer", label: "Tokenizer", varies: ["model", "workload"],
     blocker: "Different or unrecorded tokenizer source",
-    value: (r) => r.tokenizer?.source ?? null,
+    value: (r) => r.tokenizer ? `${r.tokenizer.kind} · ${r.tokenizer.source}` : null,
+  },
+  {
+    id: "tokenizerRevision", label: "Tokenizer revision", varies: ["model", "workload"],
+    blocker: "Different tokenizer revision", value: tokenizerRevision,
   },
   {
     id: "catalog", label: "Catalog status", varies: ["model", "workload"],
@@ -198,47 +204,99 @@ const dimensions: Dimension[] = [
     value: (r) => (r.catalogStatus === "proposed" ? "proposed, not catalogued" : "catalogued"),
   },
 
-  // How the weights sat on the machine. Two machines or two engines place them
-  // differently, and that is the point of asking about either.
   {
     id: "placement", label: "Weight placement", varies: ["hardware", "runtime", "workload"],
     blocker: "Different weight placement",
-    value: (r) => (r.serving?.placement.mode === "cpu-gpu-offload" ? "split CPU/GPU" : "undivided"),
+    value: r => {
+      const placement = r.serving?.placement;
+      if (!placement || placement.mode === "unknown") return null;
+      if (placement.mode !== "cpu-gpu-offload") return placement.mode;
+      return placement.detail ? `split CPU/GPU · ${placement.detail}` : null;
+    },
   },
-
-  // The context window the server was started with. It changes what a request
-  // costs to serve, so two runs that differ here differ in what was measured,
-  // not only in how fast it went: holding the hardware or the engine as the
-  // explanation would be wrong. Only a question about workloads lets it vary,
-  // because a different model may need a different window. Recorded from 1.1
-  // on and only when declared; two runs that both omit it agree about silence.
   {
     id: "context", label: "Context length", varies: ["workload"],
-    blocker: "Different context length",
-    value: (r) => r.serving?.settings.find(
-      (setting) => setting.name === "context_length")?.value ?? null,
-  },
-
-  // Reported, never gated.
-  {
-    id: "runtime", label: "Runtime build", varies: [], informational: true, blocker: "",
-    value: (r) => `${r.framework} ${r.frameworkVersion}`,
+    blocker: "Different context length", value: context,
   },
   {
-    id: "device", label: "Execution device", varies: [], informational: true, blocker: "",
-    value: (r) => r.executionDevice,
+    id: "cpu", label: "Serving CPU", group: "hardware", varies: machineChanges,
+    blocker: "Different serving CPU", value: r => {
+      const cpu = r.serving ? r.serving.host.cpu.value : r.hardware.cpu;
+      return cpu && cpu === r.hardware.cpu ? cpu : null;
+    },
   },
   {
-    id: "hardware", label: "Serving hardware", varies: [], informational: true,
-    fixedFor: ["workload"], blocker: "Different serving hardware",
-    value: (r) => r.hardware.display || null,
+    id: "cores", label: "CPU cores", group: "hardware", varies: machineChanges, optional: true,
+    blocker: "Different CPU core count", value: r => r.serving?.host.cpuCores?.value?.toString() ?? null,
+  },
+  {
+    id: "threads", label: "CPU threads", group: "hardware", varies: machineChanges, optional: true,
+    blocker: "Different CPU thread count", value: r => r.serving?.host.cpuThreads?.value?.toString() ?? null,
+  },
+  {
+    id: "ram", label: "Reported RAM (GB)", group: "hardware", varies: machineChanges,
+    blocker: "Different reported RAM",
+    value: r => {
+      const ram = r.serving ? r.serving.host.ramGb.value : r.hardware.ramGb;
+      return ram && ram === r.hardware.ramGb ? String(ram) : null;
+    },
+  },
+  {
+    id: "installed", label: "Installed RAM (GB)", group: "hardware", varies: machineChanges, optional: true,
+    blocker: "Different installed RAM", value: r => r.serving?.host.ramInstalledGb?.value?.toString() ?? null,
+  },
+  {
+    id: "gpus", label: "Inference GPUs", group: "hardware", varies: machineChanges,
+    blocker: "Different inference GPU layout", value: gpuLayout,
+  },
+  {
+    id: "device", label: "Execution device", group: "hardware", varies: machineChanges,
+    blocker: "Different execution device", value: r => r.executionDevice,
+  },
+  {
+    id: "runtime", label: "Runtime build", group: "runtime", varies: softwareChanges,
+    blocker: "Different runtime build", value: r => `${r.framework} · ${r.frameworkVersion}`,
+  },
+  {
+    id: "engine", label: "Inference engine", group: "runtime", varies: softwareChanges,
+    blocker: "Different inference engine", value: r => r.serving?.engine.version && r.serving.engine.provenance !== "unknown"
+      ? `${r.serving.engine.name} · ${r.serving.engine.version}` : null,
+  },
+  {
+    id: "app", label: "Serving application", group: "runtime", varies: softwareChanges, optional: true,
+    blocker: "Different serving application", value: r => r.serving?.application
+      ? `${r.serving.application.name} · ${r.serving.application.version}` : null,
+  },
+  {
+    id: "os", label: "Serving OS", varies: softwareChanges, blocker: "Different serving OS",
+    value: r => r.serving ? r.serving.host.os.value : r.hardware.os,
+  },
+  {
+    id: "driver", label: "GPU driver", varies: softwareChanges, optional: true,
+    blocker: "Different GPU driver", value: r => r.hardware.driverVersion,
+  },
+  {
+    id: "bridge", label: "Bridge version", varies: softwareChanges, optional: true,
+    blocker: "Different bridge version", value: r => r.transport.bridgeVersion,
+  },
+  {
+    id: "protocol", label: "Transport protocol", varies: softwareChanges,
+    blocker: "Different transport protocol", value: r => r.transportRecorded ? r.transport.protocol : null,
+  },
+  {
+    id: "settings", label: "Other server settings", varies: softwareChanges,
+    blocker: "Different server settings", value: settings,
+  },
+  {
+    id: "arguments", label: "Runtime arguments", varies: softwareChanges,
+    blocker: "Different runtime arguments", value: r => JSON.stringify(r.runtimeArguments),
   },
 ];
 
 export type ComparisonAssessment = {
   suitability: Suitability;
   question: ComparisonQuestion;
-  // The short statements that keep this pair out of a ranking.
+  // The short statements that exclude a pair for this particular question.
   blockers: string[];
   // Why it is what it is, in prose, for the reader rather than the filter.
   reasons: string[];
@@ -321,6 +379,10 @@ function compareWeights(left: ResultRecord, right: ResultRecord):
     : undefined };
 }
 
+export function isDirectQuestion(question: ComparisonQuestion): boolean {
+  return question === "setups" || question === "exact";
+}
+
 export function assess(
   reference: ResultRecord,
   candidate: ResultRecord,
@@ -330,76 +392,74 @@ export function assess(
   const reasons: string[] = [];
   const missing: string[] = [];
   const differences: string[] = [];
-  let suitability: Suitability = "ranking";
+  const changed = new Set<NonNullable<Dimension["group"]>>();
+  const exploratory = !isDirectQuestion(question);
+  const exclude = (blocker: string, reason: string) => {
+    blockers.push(blocker);
+    reasons.push(reason);
+  };
 
   for (const dimension of dimensions) {
+    const allowed = dimension.varies.includes(question);
     if (dimension.id === "weights") {
-      // Gaps are listed apart from differences, as for every other dimension.
       for (const [result, where] of [[reference, "the reference run"], [candidate, "the other run"]] as const) {
-        const identity = weightsIdentity(result);
-        if (!identity.established) missing.push(`Weights identity is not established on ${where}`);
+        if (!weightsIdentity(result).established) missing.push(`Weights identity is not established on ${where}`);
       }
       const verdict = compareWeights(reference, candidate);
       if (verdict.same) {
         if (verdict.note) differences.push(verdict.note);
-        continue;
-      }
-      if (dimension.varies.includes(question)) {
+      } else if (allowed) {
         differences.push(`Weights: ${verdict.reason}`);
-        suitability = suitability === "unsuitable" ? "unsuitable" : "qualified";
-        continue;
+      } else {
+        exclude(verdict.blocker, `${verdict.reason} This comparison holds the weights fixed.`);
       }
-      suitability = "unsuitable";
-      blockers.push(verdict.blocker);
-      reasons.push(`${verdict.reason} This comparison holds the weights fixed.`);
       continue;
     }
     const left = dimension.value(reference);
     const right = dimension.value(candidate);
-    const absent = left === null || right === null;
-
-    if (absent && left === right) {
-      // Both silent. Usually an agreement rather than a difference.
-      if (!dimension.requiredOnBoth) continue;
-      missing.push(`${dimension.label} is not recorded on either run`);
-      blockers.push(`${dimension.label} not recorded`);
-      suitability = suitability === "unsuitable" ? "unsuitable" : "qualified";
+    if (left === null || right === null) {
+      if (dimension.id === "app" && left === right) continue;
+      if (dimension.id === "bridge" && reference.transport.kind === "direct" && candidate.transport.kind === "direct") continue;
+      if (dimension.id === "driver" && reference.executionDevice === "cpu" && candidate.executionDevice === "cpu") continue;
+      const side = left === right ? "either run" : left === null ? "the reference run" : "the other run";
+      const gap = `${dimension.label} is not recorded on ${side}`;
+      missing.push(gap);
+      if (!allowed && !(dimension.optional && left === right)) {
+        exclude(`${dimension.label} not recorded`, gap + ".");
+      }
       continue;
     }
-    if (absent) {
-      missing.push(`${dimension.label} is not recorded on ${
-        left === null ? "the reference run" : "the other run"}`);
+    if (dimension.id === "catalog" && left === right && reference.catalogStatus === "proposed" && !allowed) {
+      exclude("Proposed model", "Proposed models are excluded from the leaderboard.");
     }
     if (left === right) continue;
-    // A dimension the question holds fixed gates it, however freely it varies
-    // elsewhere. This is checked before the informational shortcut, which
-    // would otherwise let the fixed thing differ and only mention it.
-    const fixedHere = dimension.fixedFor?.includes(question) ?? false;
-    if (dimension.informational && !fixedHere) {
-      differences.push(`${dimension.label}: ${left ?? "not recorded"} against ${right ?? "not recorded"}`);
+    // A CPU-only and a GPU-only run can share a leaderboard workload.
+    // Neither can be an exact repeat of the other.
+    if (dimension.id === "placement" && (question === "setups" || question === "model")
+        && [left, right].every(v => v === "cpu-only" || v === "gpu-only")) {
+      differences.push(`Weight placement: ${left} against ${right}`);
       continue;
     }
-    if (!fixedHere && dimension.varies.includes(question)) {
-      differences.push(`${dimension.label}: ${left ?? "not recorded"} against ${right ?? "not recorded"}`);
-      suitability = suitability === "unsuitable" ? "unsuitable" : "qualified";
+    if (dimension.group) changed.add(dimension.group);
+    if (allowed) {
+      differences.push(`${dimension.label}: ${left} against ${right}`);
       continue;
     }
-    suitability = "unsuitable";
-    blockers.push(dimension.blocker);
-    reasons.push(
-      dimension.id === "transport"
-        ? `Different transport: ${left} against ${right}. A bridged run carries that bridge's `
-          + "latency inside every number it reports, and it was never subtracted, so what "
-          + "separates these two is not what is being measured."
-        : dimension.id === "catalog"
-        ? "One of these models is proposed for the catalog rather than catalogued. Its "
-          + "measurements are real; its identity is still a request, so it does not join a ranking."
-        : dimension.id === "hardware"
-        ? `These ran on different machines (${left ?? "not recorded"} against ${right ?? "not recorded"}). `
-          + "Asking what one computer does across workloads is a question about one computer. "
-          + "To compare machines, ask the hardware question instead."
-        : `${dimension.label} differs (${left ?? "not recorded"} against ${right ?? "not recorded"}), `
-          + "which this comparison holds fixed. Ask a different question, or choose a different run.");
+    exclude(dimension.blocker, dimension.id === "transport"
+      ? `Different transport: ${left} against ${right}. Bridge latency was never subtracted.`
+      : dimension.id === "catalog"
+      ? "One model is proposed. Its measurements are real; its identity is still a request, so it does not join a ranking."
+      : `${dimension.label} differs (${left} against ${right}). This question holds it fixed.`);
+  }
+
+  if (question === "hardware" && !changed.has("hardware")) {
+    exclude("No hardware difference established", "Choose runs with a recorded difference in serving hardware.");
+  }
+  if (question === "runtime" && !changed.has("runtime")) {
+    exclude("No runtime difference established", "Choose runs with a different engine or application build.");
+  }
+  if (changed.has("hardware") && changed.has("runtime")) {
+    reasons.push("Hardware and runtime differ. The measurements describe both changes together.");
   }
 
   // A run that cannot be shown to have been running throughout never ranks,
@@ -416,7 +476,6 @@ export function assess(
     const state = record.execution?.interruption?.state;
     if (state !== "suspended" && state !== "clock-jump") continue;
     const seconds = Math.round(record.execution?.interruption?.observedSeconds ?? 0);
-    suitability = "unsuitable";
     blockers.push(state === "suspended" ? "Suspended while measuring" : "Clocks disagreed while measuring");
     reasons.push(state === "suspended"
       ? `${side} was suspended for ${seconds} seconds while it was measuring. Nothing in a `
@@ -428,12 +487,11 @@ export function assess(
         + "established that the machine was running throughout. It does not rank.");
   }
 
+  const suitability = blockers.length ? "unsuitable" : exploratory ? "qualified" : "ranking";
   if (suitability === "ranking") {
-    reasons.push("The declared workload matches on every dimension, including the exact profile "
-      + "bytes and the transport. Hardware, engine build and execution device may differ: that "
-      + "is what this comparison is for.");
-  } else {
-    reasons.unshift(comparisonQuestions[question].detail);
+    reasons.unshift(question === "exact"
+      ? "The declared workload matches, as do the recorded hardware, runtime, placement and settings."
+      : "The declared workload matches. This ranking compares complete setups.");
   }
   // Said whenever the models differ on purpose, which is both questions that
   // let them. Measuring one machine across workloads is still not a ranking
@@ -447,7 +505,9 @@ export function assess(
 }
 
 export function suitabilityLabel(assessment: ComparisonAssessment): string {
-  if (assessment.suitability === "ranking") return "Directly comparable";
+  if (assessment.suitability === "ranking") {
+    return assessment.question === "exact" ? "Recorded setup matches" : "Same workload";
+  }
   if (assessment.suitability === "qualified") return "Comparable, with qualifications";
   return "Not comparable for this question";
 }
@@ -455,11 +515,7 @@ export function suitabilityLabel(assessment: ComparisonAssessment): string {
 // Compare declared workloads, not configuration fingerprints: fingerprints
 // include the hardware and runtime that people specifically want to compare.
 export function incompatibilities(reference: ResultRecord, candidate: ResultRecord): string[] {
-  // Strict ranking eligibility, unchanged: the same declared workload, the
-  // same transport, nothing unrecorded that matters. Expressed through
-  // assess() so the leaderboard, the filters and the detail pages cannot
-  // drift apart.
-  return assess(reference, candidate, "exact").blockers;
+  return assess(reference, candidate, "setups").blockers;
 }
 
 export function metricDifference(value: number, reference: number, higher: boolean): { text: string; favorable: boolean | null } {

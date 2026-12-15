@@ -31,46 +31,38 @@ const exampleWeights = (digit: string): ResultRecord["weights"] => ({
   fileCount: 1, identity: "content-hash", kind: "local-files", manifestSha256: `sha256:${digit.repeat(64)}`,
   provenance: "verified-at-run-start", repository: null, repositoryRevision: null,
 });
-const SPLIT_SERVING: ServingEnvironment = {
-  relationship: "same-host",
-  host: { os: { value: "Example OS", provenance: DECLARED },
-          cpu: { value: "Example host CPU", provenance: DECLARED },
-          ramGb: { value: 64, provenance: DECLARED },
-          cpuCores: null, cpuThreads: null, ramInstalledGb: null },
-  accelerators: [{ vendor: "other", model: "Example GPU", memoryGb: 16, count: 1,
-                   role: "inference", provenance: DECLARED }],
-  placement: { mode: "cpu-gpu-offload", detail: "32 of 49 layers on GPU" },
-  placementProvenance: DECLARED,
-  engine: { name: "Other example runtime", version: "2.0", provenance: DECLARED },
-  application: null,
-  settings: [],
-  runner: { cpu: "Example host CPU", kind: "native", os: "Example OS", ramGb: 64 },
-};
-
-// The same machine serving and measuring, with the weights undivided. Used by
-// the schema 1.2 example so that what distinguishes it is the model and its
-// eligibility, not a split placement nobody asked about.
-const PLAIN_SERVING: ServingEnvironment = {
-  ...SPLIT_SERVING,
-  accelerators: [],
-  placement: { mode: "cpu-only", detail: null },
-  settings: [{ name: "context_length", value: "8192", provenance: DECLARED }],
-};
+function exampleServing(s: Scenario): ServingEnvironment {
+  const cpu = s.device === "cpu" ? s.machine ?? s.name : "Example host CPU";
+  const bridged = s.overrides?.transport?.kind === "windows-wsl-stdio-bridge";
+  const fact = <T,>(value: T) => ({ value, provenance: DECLARED });
+  return {
+    relationship: bridged ? "windows-host-wsl-runner" : "same-host",
+    host: { os: fact("Example OS"), cpu: fact(cpu), ramGb: fact(s.ram),
+      cpuCores: fact(8), cpuThreads: fact(16), ramInstalledGb: fact(s.ram) },
+    accelerators: s.device === "cpu" ? [] : [{ vendor: "other", model: "Example GPU", memoryGb: 16,
+      count: 1, role: "inference", provenance: DECLARED }],
+    placement: s.id === "example-runtime-b" ? { mode: "cpu-gpu-offload", detail: "32 of 49 layers on GPU" }
+      : { mode: s.device === "gpu" ? "gpu-only" : "cpu-only", detail: null },
+    placementProvenance: DECLARED,
+    engine: { name: s.overrides?.framework ?? "Example runtime",
+      version: s.overrides?.frameworkVersion ?? "Illustrative", provenance: DECLARED },
+    application: null,
+    settings: [{ name: "context_length", ...fact(s.id === "example-uncatalogued" ? "8192" : "4096") }],
+    runner: { cpu, kind: bridged ? "wsl2" : "native", os: "Example OS", ramGb: s.ram },
+  };
+}
 
 const scenarios: Scenario[] = [
   { id: "example-reference", name: "Example CPU setup A", device: "cpu", output: 12, ttft: [850, 1400], itl: [65, 98], ram: 32 },
   // Everything the questions hold fixed is identical; only the machine differs.
   { id: "example-cpu-b", name: "Example CPU setup B", device: "cpu", output: 18, ttft: [620, 1050], itl: [48, 72], ram: 64 },
   { id: "example-gpu-a", name: "Example GPU setup A", device: "gpu", output: 48, ttft: [240, 430], itl: [17, 25], ram: 32 },
-  // A confounded pair: a different engine *and* the weights split across CPU
-  // and GPU. A question about the runtime expects both; a question about
-  // hardware alone does not.
+  // More than one variable changes, so this cannot isolate the runtime.
   {
     id: "example-runtime-b", name: "Example split-placement setup", device: "gpu",
     output: 31, ttft: [380, 700], itl: [28, 41], ram: 64,
     overrides: {
       framework: "Other example runtime", frameworkVersion: "2.0",
-      schemaVersion: "1.1", serving: SPLIT_SERVING,
     },
   },
   // Evidence that was never recorded, which is not the same as evidence that
@@ -87,7 +79,6 @@ const scenarios: Scenario[] = [
     id: "example-bridged", name: "Example bridged setup", device: "gpu",
     output: 22, ttft: [700, 1200], itl: [40, 60], ram: 32,
     overrides: {
-      schemaVersion: "1.1", transportRecorded: true,
       transport: { bridgeVersion: "example-bridge-v1", kind: "windows-wsl-stdio-bridge",
                    overheadIncluded: true, protocol: "HTTP/1.1" },
     },
@@ -117,7 +108,6 @@ const scenarios: Scenario[] = [
       model: "example-org/Illustrative-Uncurated-7B",
       modelRevision: `sha256-manifest:${"3".repeat(64)}`, weights: exampleWeights("3"),
       modelSource: "https://example.invalid/illustrative-uncurated-weights.gguf",
-      serving: PLAIN_SERVING,
       eligibility: {
         baseModel: null,
         family: "Illustrative",
@@ -157,19 +147,15 @@ export const comparisonExamples: ComparisonEntry[] = scenarios.map((s, index) =>
     requests: { attempted: 50, succeeded: 50, failed: 0 }, errorRatePercent: 0,
     requestsPerSecond: s.output / 256, totalTokensPerSecond: s.output * 5,
     runKind: "initial", startedAt: "2026-01-01T00:00:00Z", submitter: "Illustrative setup", sourceCommit: null, artifacts: [],
-    // These examples describe nothing real, so most of them describe no serving
-    // environment either: they are shaped like a schema 1.0 record, where none
-    // of this was collected, rather than inventing a machine. The two that do
-    // carry one are the ones whose point is what it records.
-    schemaVersion: "1.0", catalogStatus: "catalogued", catalogStatusRecorded: false,
+    schemaVersion: "1.2", catalogStatus: "catalogued", catalogStatusRecorded: true,
     metadataDeclaredAfterExecution: false,
     hardwareDetection: null,
-    serving: null, servedModelId: null, tokenizer: null, weights: exampleWeights("1"), execution: null,
-    // Schema 1.0 collected no eligibility facts. These examples say so rather
-    // than implying somebody declared them.
+    serving: exampleServing(s), servedModelId: null, weights: exampleWeights("1"), execution: null,
+    tokenizer: { kind: "huggingface", source: "example/tokenizer", revision: "a".repeat(40),
+      className: null, vocabularySize: null, loaded: "loaded-before-run" },
     eligibility: null,
-    transportRecorded: false,
-    transport: { bridgeVersion: null, kind: "direct", overheadIncluded: false, protocol: "Not recorded" },
+    transportRecorded: true,
+    transport: { bridgeVersion: null, kind: "direct", overheadIncluded: false, protocol: "HTTP/1.1" },
     ...s.overrides,
   },
 }));

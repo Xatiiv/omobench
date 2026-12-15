@@ -6,7 +6,7 @@ import { SiteHeader } from "@/components/product/site-header";
 import { registryResults } from "@/app/data/registry-results";
 import { comparisonExamples } from "@/app/data/comparison-examples";
 import { readResultRecord } from "@/app/lib/result-record";
-import { assess, barPercent, comparisonQuestions, contextLabel, eligibleLeaderboard, formatMetric, incompatibilities, metricDifference, metrics, placementLabel, quantizationLabel, rankRuns, runtimeLabel, servingLabel, suitabilityLabel, tokenizerLabel, transportLabel, type ComparisonAssessment, type ComparisonEntry, type ComparisonQuestion, type MetricKey } from "@/app/lib/comparison";
+import { assess, barPercent, comparisonQuestions, contextLabel, eligibleLeaderboard, formatMetric, incompatibilities, isDirectQuestion, metricDifference, metrics, placementLabel, quantizationLabel, rankRuns, runtimeLabel, servingLabel, suitabilityLabel, tokenizerLabel, transportLabel, type ComparisonAssessment, type ComparisonEntry, type ComparisonQuestion, type MetricKey } from "@/app/lib/comparison";
 import { ANY, EXECUTION_MODE_LABEL, NO_FILTERS, filterOptions, formatGb, gpuSummary, hardwareFacets, matchesFilters, runtimeWithVersion, vramSummary, type HardwareFilters } from "@/app/lib/hardware-filters";
 import "./comparison.css";
 
@@ -21,7 +21,7 @@ function subscribeToLocation(onChange: () => void) {
 const getLocationSearch = () => window.location.search;
 const getServerSearch = () => "";
 
-function initialPeers(entries: ComparisonEntry[], reference?: ComparisonEntry, question: ComparisonQuestion = "exact") {
+function initialPeers(entries: ComparisonEntry[], reference: ComparisonEntry | undefined, question: ComparisonQuestion) {
   if (!reference) return [];
   return entries.filter(entry => entry.key !== reference.key
     && assess(reference.result, entry.result, question).suitability !== "unsuitable")
@@ -33,10 +33,19 @@ function WhyThisComparison({ assessment, title }: { assessment: ComparisonAssess
     <p className="comparison-kicker">{title} · {suitabilityLabel(assessment)}</p>
     <ul>
       {assessment.reasons.map(reason => <li key={reason} className="why-reason">{reason}</li>)}
-      {assessment.differences.map(text => <li key={text} className="why-difference"><strong>Differs:</strong> {text}</li>)}
-      {assessment.missing.map(text => <li key={text} className="why-missing"><strong>Not recorded:</strong> {text}</li>)}
+      {assessment.differences.map(text => <li key={text} className="why-difference">{text}</li>)}
+      {assessment.missing.map(text => <li key={text} className="why-missing">{text}</li>)}
     </ul>
   </div>;
+}
+
+function SetupDifferences({ reference, entry }: { reference: ComparisonEntry; entry: ComparisonEntry }) {
+  const { differences, missing } = assess(reference.result, entry.result, "setups");
+  if (!differences.length && !missing.length) return <small>No recorded differences</small>;
+  return <details className="rank-differences">
+    <summary>{differences.length ? "Differences from reference" : "Missing details"}</summary>
+    {[...differences, ...missing].map(text => <small key={text}>{text}</small>)}
+  </details>;
 }
 
 function SetupIcon({ gpu = false }: { gpu?: boolean }) {
@@ -67,16 +76,18 @@ function SetupCard({ entry, index, reference }: { entry: ComparisonEntry; index:
   </article>;
 }
 
-function MetricChart({ entries, metric, featured = false }: { entries: ComparisonEntry[]; metric: MetricKey; featured?: boolean }) {
+function MetricChart({ entries, metric, question, featured = false }: { entries: ComparisonEntry[]; question: ComparisonQuestion; metric: MetricKey; featured?: boolean }) {
   const definition = metrics[metric];
   const maximum = Math.max(0, ...entries.map(entry => entry.result[metric]));
   const reference = entries[0]?.result[metric];
   return <section className={`metric-chart${featured ? " featured-chart" : ""}`} aria-label={definition.title}>
-    <div className="chart-title"><div><p className="comparison-kicker">{featured ? "GENERATION SPEED" : metric.startsWith("ttft") ? "RESPONSE TIME" : "STREAMING SMOOTHNESS"}</p><h2>{definition.title}</h2></div><span className="metric-direction">{definition.higher ? "↑ Higher is better" : "↓ Lower is better"}</span></div>
+    <div className="chart-title"><div><p className="comparison-kicker">{featured ? "GENERATION SPEED" : metric.startsWith("ttft") ? "RESPONSE TIME" : "STREAMING SMOOTHNESS"}</p><h2>{definition.title}</h2></div>{isDirectQuestion(question) && <span className="metric-direction">{definition.higher ? "↑ Higher is better" : "↓ Lower is better"}</span>}</div>
     <div className="comparison-axis" aria-hidden="true"><span>0</span><span>{formatMetric(maximum)} {definition.unit}</span></div>
     <ol className="comparison-bars">{entries.map((entry, index) => {
       const value = entry.result[metric];
-      const difference = metricDifference(value, reference, definition.higher);
+      const direct = isDirectQuestion(question);
+      const difference = direct ? metricDifference(value, reference, definition.higher)
+        : { text: "Exploratory comparison", favorable: null };
       return <li key={entry.key} className={`tone-${index}`}>
         <div className="bar-label"><span><i aria-hidden="true" />{entry.result.hardware.display}{index === 0 && <small>Reference</small>}</span><strong>{formatMetric(value)} <span>{definition.unit}</span></strong></div>
         <div className="comparison-track" aria-hidden="true"><div className="comparison-fill" style={{ width: `${barPercent(value, maximum)}%` }} /></div>
@@ -95,7 +106,7 @@ export default function ComparePage() {
   const [latency, setLatency] = useState<"p50" | "p95">("p50");
   const [sortMetric, setSortMetric] = useState<MetricKey>("outputTokensPerSecond");
   const [hardware, setHardware] = useState<HardwareFilters>(NO_FILTERS);
-  const [question, setQuestion] = useState<ComparisonQuestion>("exact");
+  const [question, setQuestion] = useState<ComparisonQuestion>("setups");
   const [transport, setTransport] = useState("all");
   const [query, setQuery] = useState("");
   const [message, setMessage] = useState("");
@@ -122,6 +133,7 @@ export default function ComparePage() {
   const selected = reference ? [reference, ...peers.filter(entry => selectedPeerKeys.includes(entry.key)).slice(0, 3)] : [];
   const unmatched = reference ? entries.filter(entry => entry.key !== reference.key
     && assess(reference.result, entry.result, question).suitability === "unsuitable") : [];
+  const referenceBlockers = reference ? incompatibilities(reference.result, reference.result) : [];
   const leaderboard = reference ? rankRuns(eligibleLeaderboard(entries, reference.result, mode)
     .filter(entry => matchesFilters(entry.result, hardware))
     .filter(entry => transport === "all" || entry.result.transport.kind === transport), sortMetric) : [];
@@ -136,7 +148,7 @@ export default function ComparePage() {
   function changeMode(next: "registry" | "example") {
     importGeneration.current += 1; setReading(false); setMode(next); setMessage(""); setQuery(""); setHardware(NO_FILTERS); setTransport("all");
     const nextEntries = next === "example" ? comparisonExamples : local ? [local, ...published] : published;
-    setReferenceKey(nextEntries[0]?.key ?? ""); setPeerKeys(initialPeers(nextEntries, nextEntries[0]));
+    setReferenceKey(nextEntries[0]?.key ?? ""); setPeerKeys(initialPeers(nextEntries, nextEntries[0], question));
   }
 
   function acceptText(text: string, generation: number) {
@@ -144,7 +156,7 @@ export default function ComparePage() {
     const result = readResultRecord("selected result.json", JSON.parse(text));
     if (generation !== importGeneration.current) return;
     const entry: ComparisonEntry = { key: `local:${result.id}`, origin: "local", result };
-    setLocal(entry); setMode("registry"); setReferenceKey(entry.key); setPeerKeys(initialPeers([entry, ...published], entry)); setHardware(NO_FILTERS); setTransport("all"); setQuery(""); setPastedJson("");
+    setLocal(entry); setMode("registry"); setReferenceKey(entry.key); setPeerKeys(initialPeers([entry, ...published], entry, question)); setHardware(NO_FILTERS); setTransport("all"); setQuery(""); setPastedJson("");
   }
 
   function importError(error: unknown) {
@@ -177,7 +189,7 @@ export default function ComparePage() {
 
   function clearLocal() {
     importGeneration.current += 1; setReading(false); setLocal(null); setPastedJson(""); setMessage("");
-    setReferenceKey(published[0]?.key ?? ""); setPeerKeys(initialPeers(published, published[0]));
+    setReferenceKey(published[0]?.key ?? ""); setPeerKeys(initialPeers(published, published[0], question));
   }
 
   return <main className="product-page comparison-page">
@@ -204,28 +216,29 @@ export default function ComparePage() {
               setQuestion(next); setPeerKeys(initialPeers(entries, reference, next));
             }}>{Object.entries(comparisonQuestions).map(([key, value]) => <option key={key} value={key}>{value.title}</option>)}</select>
             <p>{comparisonQuestions[question].detail}</p>
-            <p className="question-note">Ranking is stricter than looking. The leaderboard below only ever ranks runs of the same declared workload, whatever is chosen here.</p>
+            <p className="question-note">The leaderboard always compares complete setups on the same workload. Choose “Repeat of the same setup” to check for a repeat.</p>
           </div>
-          <div className="workload-contract"><span className="comparison-kicker">MATCHING WORKLOAD</span><h2>{reference.result.model}</h2><p>{reference.result.quantization ?? "Quantization not recorded"} <span>·</span> {reference.result.profile}</p><details><summary>What makes a comparison compatible?</summary><p>Model, weights, quantization, profile ID and checksum, and GuideLLM version must match. The weights match only by a recorded identity of the same kind: the same file fingerprint, or the same repository commit. A bare revision whose kind was never recorded, a folder path or a moving label establishes nothing, so such a run is listed with that reason rather than compared. So must the transport, the serving arrangement, whether the weights were split across CPU and GPU, and the tokenizer that counted the tokens: a run measured through the Windows–WSL bridge carries that bridge&apos;s latency inside every number, and token counts are the counts of whichever tokenizer produced them. Hardware, operating systems and runtime settings may differ. This compares complete setups, not the effect of one isolated component, and token rates across different models do not describe the same semantic work.</p><dl><div><dt>Weights source</dt><dd>{reference.result.modelSource ?? "Canonical model repository (legacy record)"}</dd></div><div><dt>Weights revision</dt><dd>{reference.result.modelRevision}</dd></div><div><dt>Profile checksum</dt><dd>{reference.result.profileSha256}</dd></div><div><dt>GuideLLM</dt><dd>{reference.result.runnerVersion}</dd></div><div><dt>Transport</dt><dd>{transportLabel(reference.result)}</dd></div><div><dt>Tokenizer</dt><dd>{tokenizerLabel(reference.result)}</dd></div></dl></details></div>
+          <div className="workload-contract"><span className="comparison-kicker">REFERENCE WORKLOAD</span><h2>{reference.result.model}</h2><p>{reference.result.quantization ?? "Quantization not recorded"} <span>·</span> {reference.result.profile}</p><details><summary>What makes a comparison compatible?</summary><p>Every question requires the same profile and checksum, GuideLLM version, transport and serving arrangement. The leaderboard also checks model, typed weights identity, quantization, context length, tokenizer source and revision, and split placement. It allows different hardware and runtime builds. A repeat also checks the serving CPU, RAM, inference GPUs, placement, runtime and recorded settings. Missing evidence can rule out a match. Model and workload views are for exploration only.</p><dl><div><dt>Weights source</dt><dd>{reference.result.modelSource ?? "Canonical model repository (legacy record)"}</dd></div><div><dt>Weights revision</dt><dd>{reference.result.modelRevision}</dd></div><div><dt>Profile checksum</dt><dd>{reference.result.profileSha256}</dd></div><div><dt>Context length</dt><dd>{contextLabel(reference.result)}</dd></div><div><dt>GuideLLM</dt><dd>{reference.result.runnerVersion}</dd></div><div><dt>Transport</dt><dd>{transportLabel(reference.result)}</dd></div><div><dt>Tokenizer</dt><dd>{tokenizerLabel(reference.result)}</dd></div></dl></details></div>
         </section>
 
         <section className="peer-section"><div className="comparison-section-heading"><div><p className="comparison-kicker">02 / BUILD YOUR COMPARISON</p><h2>{peers.length ? "Choose up to three other runs." : "Your reference is ready."}</h2></div><span>{peers.length} compatible {peers.length === 1 ? "run" : "runs"}</span></div>
-          {peers.length ? <><label className="peer-search">Find a setup<input type="search" placeholder="Hardware, runtime or submitter" value={query} onChange={event => setQuery(event.target.value)} /></label><div className="peer-choices">{choices.map(entry => { const checked = selectedPeerKeys.includes(entry.key); return <label className={`peer-choice${checked ? " selected" : ""}`} key={entry.key}><input type="checkbox" checked={checked} disabled={!checked && selectedPeerKeys.length >= 3} onChange={() => setPeerKeys(keys => checked ? (keys ?? selectedPeerKeys).filter(key => key !== entry.key) : [...(keys ?? selectedPeerKeys), entry.key].slice(0, 3))} /><span><strong>{entry.result.hardware.display}</strong><small>{entry.result.framework} · {entry.result.submitter} · {entry.result.id}</small></span></label>; })}{choices.length === 0 && <p>No compatible runs match your search.</p>}</div></> : <p className="comparison-muted">{mode === "registry" ? "No other compatible runs are available in this build. Your measurements are shown below. Community comparisons appear after matching evidence is submitted, reviewed and included in a website build." : "Choose a different reference to explore the example."}</p>}
-          {unmatched.length > 0 && <details className="unmatched-runs"><summary>{unmatched.length} {unmatched.length === 1 ? "run excluded" : "runs excluded"} from direct comparison</summary><ul>{unmatched.map(entry => <li key={entry.key}><strong>{entry.result.hardware.display}</strong><span>{assess(reference.result, entry.result, question).blockers.join(" · ")}</span></li>)}</ul></details>}
-          {incompatibilities(reference.result, reference.result).length > 0 && <p className="comparison-notice">This record is missing comparison metadata: {incompatibilities(reference.result, reference.result).join(" · ")}. Its values remain visible, but it cannot join a ranking or percentage comparison.</p>}
+          {peers.length ? <><label className="peer-search">Find a setup<input type="search" placeholder="Hardware, runtime or submitter" value={query} onChange={event => setQuery(event.target.value)} /></label><div className="peer-choices">{choices.map(entry => { const checked = selectedPeerKeys.includes(entry.key); return <label className={`peer-choice${checked ? " selected" : ""}`} key={entry.key}><input type="checkbox" checked={checked} disabled={!checked && selectedPeerKeys.length >= 3} onChange={() => setPeerKeys(keys => checked ? (keys ?? selectedPeerKeys).filter(key => key !== entry.key) : [...(keys ?? selectedPeerKeys), entry.key].slice(0, 3))} /><span><strong>{entry.result.hardware.display}</strong><small>{entry.result.framework} · {entry.result.submitter} · {entry.result.id}</small></span></label>; })}{choices.length === 0 && <p>No compatible runs match your search.</p>}</div></> : <p className="comparison-muted">{mode === "registry" ? "No other runs match this question. Check the exclusions below or choose a different question." : "Choose a different reference to explore the example."}</p>}
+          {unmatched.length > 0 && <details className="unmatched-runs"><summary>{unmatched.length} {unmatched.length === 1 ? "run excluded" : "runs excluded"} for this question</summary><ul>{unmatched.map(entry => <li key={entry.key}><strong>{entry.result.hardware.display} · {entry.result.id}</strong><span>{assess(reference.result, entry.result, question).blockers.join(" · ")}</span></li>)}</ul></details>}
+          {referenceBlockers.length > 0 && <p className="comparison-notice">Excluded from the workload leaderboard. {referenceBlockers.join(" · ")}. You can still inspect the measurements.</p>}
         </section>
 
         <div className="selected-setups" style={{ "--setup-count": selected.length } as React.CSSProperties}>{selected.map((entry, index) => <SetupCard key={entry.key} entry={entry} index={index} reference={index === 0} />)}</div>
         {selected.length > 1 && <section className="why-section" aria-label="Why this comparison">
-          <div className="comparison-section-heading"><div><p className="comparison-kicker">WHY THIS COMPARISON?</p><h2>What these runs share, and what they do not.</h2></div></div>
+          <div className="comparison-section-heading"><div><p className="comparison-kicker">WHY THIS COMPARISON?</p><h2>What changed between runs?</h2></div></div>
           {selected.slice(1).map(entry => <WhyThisComparison key={entry.key}
-            title={entry.result.hardware.display}
+            title={`${entry.result.hardware.display} · ${entry.result.id}`}
             assessment={assess(reference.result, entry.result, question)} />)}
         </section>}
-        <div className="comparison-charts"><MetricChart entries={selected} metric="outputTokensPerSecond" featured /><div className="latency-heading"><div><p className="comparison-kicker">HOW RESPONSIVE DOES IT FEEL?</p><h2>A closer look at latency.</h2></div><div className="mode-switch" role="group" aria-label="Latency statistic"><button aria-pressed={latency === "p50"} onClick={() => setLatency("p50")}>Median · p50</button><button aria-pressed={latency === "p95"} onClick={() => setLatency("p95")}>Tail · p95</button></div><p>p50 is the median. p95 describes the slower end of observed latencies.</p></div><MetricChart entries={selected} metric={latency === "p50" ? "ttftP50" : "ttftP95"} /><MetricChart entries={selected} metric={latency === "p50" ? "itlP50" : "itlP95"} /></div>
+        <div className="comparison-charts"><MetricChart question={question} entries={selected} metric="outputTokensPerSecond" featured /><div className="latency-heading"><div><p className="comparison-kicker">HOW RESPONSIVE DOES IT FEEL?</p><h2>A closer look at latency.</h2></div><div className="mode-switch" role="group" aria-label="Latency statistic"><button aria-pressed={latency === "p50"} onClick={() => setLatency("p50")}>Median · p50</button><button aria-pressed={latency === "p95"} onClick={() => setLatency("p95")}>Tail · p95</button></div><p>p50 is the median. p95 describes the slower end of observed latencies.</p></div><MetricChart question={question} entries={selected} metric={latency === "p50" ? "ttftP50" : "ttftP95"} /><MetricChart question={question} entries={selected} metric={latency === "p50" ? "itlP50" : "itlP95"} /></div>
 
-        <section className="comparison-leaderboard"><div className="comparison-section-heading"><div><p className="comparison-kicker">{mode === "example" ? "FICTIONAL EXAMPLES ONLY" : "SAME DECLARED WORKLOAD"}</p><h2>{mode === "example" ? "Example ordering" : "Community run leaderboard"}</h2></div><span>{leaderboard.length} {mode === "example" ? "examples" : "matching runs"}</span></div><p className="comparison-muted">{mode === "example" ? "This ordering uses simulated measurements and is not a hardware ranking." : "Ranks apply only to the matching runs and hardware filters below. Repeat runs count separately, this is not a ranking of unique machines or people. Private files are excluded."}</p><div className="leaderboard-controls"><label>Order by<select value={sortMetric} onChange={event => setSortMetric(event.target.value as MetricKey)}>{Object.entries(metrics).map(([key, metric]) => <option key={key} value={key}>{metric.title}, {metric.higher ? "higher" : "lower"} first</option>)}</select></label>{([["cpu", "CPU"], ["gpu", "Inference GPU"], ["vram", "VRAM per inference GPU"], ["ram", "System RAM"], ["mode", "Execution"]] as Array<[HardwareKey, string]>).map(([key, label]) => <label key={key}>{label}<select value={hardware[key]} onChange={event => setHardwareFilter(key)(event.target.value)}><option value={ANY}>Any</option>{hardwareOptions[key].map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>)}<label>Transport<select value={transport} onChange={event => setTransport(event.target.value)}><option value="all">Any transport</option><option value="direct">Direct to the server</option><option value="windows-wsl-stdio-bridge">Through the Windows–WSL bridge</option></select></label></div>
-          {leaderboard.length ? <div className="leaderboard-scroll" tabIndex={0} role="region" aria-label="Ranked benchmark runs"><table><caption>{metrics[sortMetric].title} · {metrics[sortMetric].higher ? "Higher" : "Lower"} is better · {mode === "example" ? "Illustrative data" : reference.result.profile}</caption><thead><tr><th scope="col">Rank</th><th scope="col">Setup / submitter</th><th scope="col">{metrics[sortMetric].title}</th><th scope="col">Successful / attempted</th><th scope="col">Error rate</th><th scope="col">Record</th></tr></thead><tbody>{leaderboard.map(({ entry, rank }) => <tr className={entry.key === reference.key ? "reference-row" : ""} key={entry.key}><td className="rank-cell">{rank.toString().padStart(2, "0")}</td><th scope="row"><strong>{hardwareFacets(entry.result).cpu ?? "CPU not recorded"} · {gpuSummary(hardwareFacets(entry.result))}</strong><small>RAM {formatGb(hardwareFacets(entry.result).ramGb)} · VRAM {vramSummary(hardwareFacets(entry.result))} · {entry.result.model} · {entry.result.quantization ?? "quantization not recorded"} · {runtimeWithVersion(entry.result)} · {entry.result.submitter}</small>{entry.key === reference.key && <span className="table-reference">Reference</span>}</th><td className="rank-value">{formatMetric(entry.result[sortMetric])} <small>{metrics[sortMetric].unit}</small></td><td>{entry.result.requests.succeeded} / {entry.result.requests.attempted}</td><td>{formatMetric(entry.result.errorRatePercent)}%</td><td>{entry.origin === "registry" ? <Link href={`/runs/${encodeURIComponent(entry.result.id)}#evidence`}>Evidence ↗</Link> : <span>Illustrative</span>}</td></tr>)}</tbody></table></div> : <div className="leaderboard-empty">No community runs match this reference and these hardware filters yet. Your private result is not added to this leaderboard.</div>}
+        <section className="comparison-leaderboard"><div className="comparison-section-heading"><div><p className="comparison-kicker">{mode === "example" ? "FICTIONAL EXAMPLES ONLY" : "SAME DECLARED WORKLOAD"}</p><h2>{mode === "example" ? "Example ordering" : "Community run leaderboard"}</h2></div><span>{leaderboard.length} {mode === "example" ? "examples" : "matching runs"}</span></div><p className="comparison-muted">{mode === "example" ? "This ordering uses simulated measurements and is not a hardware ranking." : "These ranks compare complete setups on the same workload. Hardware, software and settings may all affect speed. Each published run counts separately. Private files are excluded."}</p><div className="leaderboard-controls"><label>Order by<select value={sortMetric} onChange={event => setSortMetric(event.target.value as MetricKey)}>{Object.entries(metrics).map(([key, metric]) => <option key={key} value={key}>{metric.title}, {metric.higher ? "higher" : "lower"} first</option>)}</select></label>{([["cpu", "CPU"], ["gpu", "Inference GPU"], ["vram", "VRAM per inference GPU"], ["ram", "System RAM"], ["mode", "Execution"]] as Array<[HardwareKey, string]>).map(([key, label]) => <label key={key}>{label}<select value={hardware[key]} onChange={event => setHardwareFilter(key)(event.target.value)}><option value={ANY}>Any</option>{hardwareOptions[key].map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>)}<label>Transport<select value={transport} onChange={event => setTransport(event.target.value)}><option value="all">Any transport</option><option value="direct">Direct to the server</option><option value="windows-wsl-stdio-bridge">Through the Windows–WSL bridge</option></select></label></div>
+          {leaderboard.length ? <div className="leaderboard-scroll" tabIndex={0} role="region" aria-label="Ranked benchmark runs"><table><caption>{metrics[sortMetric].title} · {metrics[sortMetric].higher ? "Higher" : "Lower"} is better · {mode === "example" ? "Illustrative data" : reference.result.profile}</caption><thead><tr><th scope="col">Rank</th><th scope="col">Setup / submitter</th><th scope="col">{metrics[sortMetric].title}</th><th scope="col">Successful / attempted</th><th scope="col">Error rate</th><th scope="col">Record</th></tr></thead><tbody>{leaderboard.map(({ entry, rank }) => <tr className={entry.key === reference.key ? "reference-row" : ""} key={entry.key}><td className="rank-cell">{rank.toString().padStart(2, "0")}</td><th scope="row"><strong>{hardwareFacets(entry.result).cpu ?? "CPU not recorded"} · {gpuSummary(hardwareFacets(entry.result))}</strong><small>RAM {formatGb(hardwareFacets(entry.result).ramGb)} · VRAM {vramSummary(hardwareFacets(entry.result))} · {entry.result.model} · {entry.result.quantization ?? "quantization not recorded"} · {runtimeWithVersion(entry.result)} · {placementLabel(entry.result)} · {entry.result.submitter}</small>
+              {entry.key !== reference.key && <SetupDifferences reference={reference} entry={entry} />}{entry.key === reference.key && <span className="table-reference">Reference</span>}</th><td className="rank-value">{formatMetric(entry.result[sortMetric])} <small>{metrics[sortMetric].unit}</small></td><td>{entry.result.requests.succeeded} / {entry.result.requests.attempted}</td><td>{formatMetric(entry.result.errorRatePercent)}%</td><td>{entry.origin === "registry" ? <Link href={`/runs/${encodeURIComponent(entry.result.id)}#evidence`}>Evidence ↗</Link> : <span>Illustrative</span>}</td></tr>)}</tbody></table></div> : <div className="leaderboard-empty">No community runs match this reference and these hardware filters yet. Your private result is not added to this leaderboard.</div>}
         </section>
       </>}
       <section className="comparison-next"><div><p className="comparison-kicker">MAKE THE NEXT COMPARISON POSSIBLE</p><h2>Add evidence. Help everyone choose.</h2><p>Run a fixed profile, review your bundle and submit it through the local panel. Community results appear after review, merge and a website build.</p></div><Link className="product-button" href="/run">Run your benchmark ↗</Link></section>

@@ -156,7 +156,7 @@ function LocalRegistry() {
 
   const filteredResults = useMemo(() => filterResults(registryResults, filters), [filters]);
   const differing = differingSettings(filteredResults);
-  const sameWorkload = filters.model !== ANY && filters.profile !== ANY && filteredResults.length > 1;
+  const modelAndProfileSelected = filters.model !== ANY && filters.profile !== ANY && filteredResults.length > 1;
   const active = FILTER_KEYS.some(key => filters[key] !== ANY);
 
   const hasResults = registryResults.length > 0;
@@ -207,11 +207,11 @@ function LocalRegistry() {
                 Showing <span className="font-mono text-slate-200">{filteredResults.length}</span> of {registryResults.length} registry results.
               </p>
               {active && <button className="font-mono text-xs text-brand-300 hover:underline" onClick={() => update(NO_FILTERS)} type="button">Clear filters</button>}
-              {sameWorkload && <Link className="font-mono text-xs text-sky-300 hover:underline" href={comparisonHref(filteredResults[0].id, filteredResults.slice(1, 4).map(result => result.id))}>Compare these runs side by side ↗</Link>}
+              {modelAndProfileSelected && <Link className="font-mono text-xs text-sky-300 hover:underline" href={comparisonHref(filteredResults[0].id, filteredResults.slice(1, 4).map(result => result.id))}>Check comparison eligibility ↗</Link>}
             </div>
             {differing.length > 0 && (
               <p className="mt-2 text-xs leading-5 text-amber-200/80" role="note">
-                These runs differ in {differing.join(", ")}. Rows side by side are not the same measurement unless model, profile and settings match; the comparison page says exactly what differs.
+                These runs differ in {differing.join(", ")}. Open Compare to check which runs match your question.
               </p>
             )}
             <div className="mt-4">

@@ -208,6 +208,7 @@ export function differingSettings(results: ResultRecord[]): string[] {
     ["context length", context],
     ["transport", r => r.transport.kind],
     ["tokenizer", r => r.tokenizer?.source ?? NOT_RECORDED],
+    ["tokenizer revision", r => r.tokenizer?.revision ?? NOT_RECORDED],
   ];
   return checks.filter(([, read]) => differs(read)).map(([label]) => label);
 }

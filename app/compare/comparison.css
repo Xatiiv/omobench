@@ -158,6 +158,10 @@
 .why-comparison ul{list-style:none;margin:10px 0 0;padding:0}
 .why-comparison li{font-size:12px;line-height:1.75;color:#c4d6f0;padding:4px 0}
 .why-comparison .why-missing{color:#c3b6ca}
-.why-comparison .why-difference strong,.why-comparison .why-missing strong{color:#faf6eb}
+.why-comparison .why-reason { color: #faf6eb; font-weight: 600; }
 
 .hardware-facts dd small { display: block; margin-top: 2px; font-size: 0.72rem; opacity: 0.7; }
+
+.why-comparison, .unmatched-runs, .workload-contract dd, .setup-details dd { overflow-wrap: anywhere; }
+.rank-differences { max-width: 32rem; white-space: normal; overflow-wrap: anywhere; }
+.rank-differences summary { cursor: pointer; color: #c5f542; font-size: 12px; margin-top: 6px; }
