@@ -11,6 +11,7 @@ Skipped where Node is unavailable.
 """
 from __future__ import annotations
 
+from copy import deepcopy
 import json
 import shutil
 import subprocess
@@ -72,6 +73,19 @@ class EvidenceParityTests(unittest.TestCase):
 
     def test_a_schema_1_1_result_reads_the_same_in_both(self) -> None:
         self.assert_same(BRIDGED)
+
+    def test_ambiguous_engine_build_keeps_original_values_and_warning(self) -> None:
+        document = deepcopy(BRIDGED)
+        runtime = document["environment"]["serving"]["runtime"]
+        label = "LM Studio 0.4.28 (build 2)"
+        runtime["application"]["version"] = "0.4.23"
+        runtime["engine"]["version"] = document["runtime"]["version"] = label
+        self.assert_same(document)
+        rows = next(s["rows"] for s in evidence.summarize(document)["sections"] if s["id"] == "runtime")
+        values = {row["label"]: row["value"] for row in rows}
+        self.assertEqual(values["Engine build"], "Unclear")
+        self.assertIn(label, values["Declared engine and version"])
+        self.assertEqual(values["Hosting application"], "LM Studio 0.4.23")
 
     def test_a_schema_1_0_result_reads_the_same_in_both(self) -> None:
         self.assert_same(LEGACY)

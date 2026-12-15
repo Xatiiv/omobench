@@ -20,7 +20,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { comparisonHref } from "@/app/lib/comparison";
+import { comparisonHref, runtimeLabel } from "@/app/lib/comparison";
 import { REPOSITORY_URL, USER_GUIDE_URL } from "@/app/lib/site";
 import { registryResults } from "@/app/data/registry-results";
 import {
@@ -34,7 +34,6 @@ import {
   formatGb,
   gpuSummary,
   hardwareFacets,
-  runtimeWithVersion,
   vramSummary,
   type ExecutionMode,
   type FilterOption,
@@ -263,7 +262,7 @@ function LocalRegistry() {
                           <TableCell className="font-mono text-xs text-slate-300">{vramSummary(facets)}</TableCell>
                           <TableCell className="font-mono text-xs text-slate-200">{result.model}</TableCell>
                           <TableCell className="font-mono text-xs text-slate-300">{facets.quantization}</TableCell>
-                          <TableCell className="font-mono text-xs text-slate-300">{runtimeWithVersion(result)}</TableCell>
+                          <TableCell className="font-mono text-xs text-slate-300">{runtimeLabel(result)}</TableCell>
                           <TableCell className="font-mono text-xs text-slate-300">{result.profile}</TableCell>
                           <TableCell className="font-mono text-brand-300">{formatMetric(result.outputTokensPerSecond)}</TableCell>
                           <TableCell className="font-mono text-slate-100">{formatMetric(result.ttftP50, " ms")}</TableCell>

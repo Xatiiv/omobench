@@ -13,6 +13,7 @@ async function loadModule(path) {
 }
 const { readResultRecord } = await loadModule("../app/lib/result-record.ts");
 const hf = await loadModule("../app/lib/hardware-filters.ts");
+const { runtimeLabel } = await loadModule("../app/lib/comparison.ts");
 const { summarize } = await loadModule("../app/lib/evidence.ts");
 
 const resultsDirectory = new URL("../results/", import.meta.url);
@@ -207,7 +208,12 @@ test("an older result without serving metadata stays browsable", () => {
   assert.equal(hf.filterResults([legacy, ...published], hf.NO_FILTERS).length, published.length + 1);
 });
 
-test("the runtime is named once even when its version already carries the name", () => {
-  const row = published.find(r => r.model === "qwen2.5-coder-14b-instruct");
-  assert.equal(hf.runtimeWithVersion(row), "LM Studio 0.4.28 (build 2)");
+test("historical application releases never masquerade as inference builds", () => {
+  const row = published.find(r => r.id === BASE_RUN);
+  assert.equal(runtimeLabel(row), "LM Studio 0.4.23 · Engine build unclear");
+  assert.equal(row.frameworkVersion, "LM Studio 0.4.28 (build 2)");
+  const known = fixture("engine-build", raw => {
+    raw.runtime.version = raw.environment.serving.runtime.engine.version = "b10621";
+  });
+  assert.equal(runtimeLabel(known), "llama.cpp b10621 · hosted by LM Studio 0.4.23");
 });

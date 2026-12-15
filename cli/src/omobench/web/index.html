@@ -284,7 +284,7 @@
             <label>Weights revision<input id="custom-revision" spellcheck="false" placeholder="commit SHA"><span class="hint">Immutable. Not <code>main</code>, <code>master</code> or <code>latest</code>. A content hash of the actual files works too.</span></label>
             <label>Quantisation<input id="custom-quantisation" spellcheck="false" placeholder="Q4_K_M"></label>
             <label>Runtime engine<input id="custom-runtime" spellcheck="false" placeholder="llama.cpp"></label>
-            <label>Runtime build<input id="custom-runtime-version" spellcheck="false" placeholder="b10621"></label>
+            <label>Inference engine build<input id="custom-runtime-version" spellcheck="false" placeholder="b10621"></label>
             <label>Model type<select id="custom-modality"><option value="text-generation">Text language model</option><option value="image-text-to-text">Vision-language model · text-only workload</option></select></label>
             <label>Licence<input id="custom-licence" spellcheck="false" placeholder="apache-2.0"><span class="hint">As its publisher states it.</span></label>
             <label>Licence URL<input id="custom-licence-url" type="url" spellcheck="false" placeholder="https://&#8230;"><span class="hint">Where a reviewer reads it.</span></label>
@@ -304,7 +304,10 @@
           <div class="grid two">
             <label>Immutable model revision<input name="model_revision" placeholder="Filled in by Identify model file" spellcheck="false"><span class="hint">Leave it empty and use <strong>Identify model file</strong>: the exact file's fingerprint is used. Type a value only for weights taken unchanged from a repository: that repository's commit. Never a folder path, a URL, 'main', 'HEAD' or 'latest'.</span></label>
             <label>Framework<select name="framework" id="framework"></select></label>
-            <label>Exact framework version<input name="framework_version" placeholder="Runtime build, e.g. llama.cpp b10621"><span class="hint">The serving runtime's own build. An application version, such as the LM Studio release, is a different thing; record the runtime build rather than guessing one.</span></label>
+            <label>Inference engine<input name="serving_engine" id="serving-engine" placeholder="llama.cpp or MLX"><span class="hint">The engine that ran the model. For a standalone engine, the framework name is used if blank.</span></label>
+            <label>Inference engine build<input name="framework_version" placeholder="For example b10621"><span class="hint">Use the runtime build that served this run. A missing build can be added later. Keep your local report if you cannot confirm it.</span></label>
+            <label>Serving application<input name="serving_application" id="serving-application" placeholder="For example LM Studio"></label>
+            <label>Application version<input name="serving_application_version" id="serving-application-version" placeholder="For example 0.4.28"><span class="hint">Enter the release of the app hosting the engine here. Leave both application fields empty for a standalone engine.</span></label>
             <label>Quantization<input name="quantization" placeholder="For example BF16 or Q4_K_M"><span class="hint">A label, not proof of identity on its own.</span></label>
             <label>Submitter<input id="submitter" name="submitter" placeholder="GitHub username or organization"></label>
           </div>
@@ -335,11 +338,6 @@
                 <label>Accelerators<textarea name="serving_accelerators" id="serving-accelerators" rows="3" placeholder="amd, AMD Radeon RX 9070, 16, 1, inference"></textarea>
                   <span class="hint">One per line: vendor (nvidia, amd, intel, apple, other), model, memory in GB, how many, and what it did — <code>inference</code>, <code>present-not-used</code> or <code>unknown</code>.</span></label>
               </details>
-            </div>
-            <div class="grid two">
-              <label>Inference engine<input name="serving_engine" id="serving-engine" placeholder="For example llama.cpp"><span class="hint">What actually executed the weights. For LM Studio this is <code>llama.cpp</code> or <code>MLX</code>, not LM Studio itself. Leave blank to use the framework chosen above.</span></label>
-              <label>Serving application<input name="serving_application" id="serving-application" placeholder="For example LM Studio"></label>
-              <label>Application version<input name="serving_application_version" id="serving-application-version" placeholder="For example 0.3.31"><span class="hint">The application release. It is a different thing from the inference engine build above, and both are kept.</span></label>
             </div>
             <div class="settings-block">
               <p class="field-title">Server settings that change the measurement</p>

@@ -59,6 +59,12 @@ settings can vary. Expand a row to inspect differences from the reference.
 Filtering the list never changes the matching rules. Private results and
 fictional examples never join the community leaderboard.
 
+**Engine build unclear** means the engine was labelled as LM Studio,
+its build repeats the application release or the two build fields disagree.
+The evidence retains the original declarations. These runs can be explored
+as whole setups, with a warning, but cannot establish a repeat or isolate
+a runtime change. An application version alone cannot identify the engine.
+
 ### Repeat of the same setup
 
 A repeat must also match the serving CPU, reported RAM, execution device,

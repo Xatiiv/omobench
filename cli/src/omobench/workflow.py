@@ -30,6 +30,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from .serving_metadata import ENGINE_BUILD_HELP, engine_build_issue
+
 STAGES = ("connect", "identify", "check", "run", "review", "submit")
 STAGE_LABELS = {
     "connect": "Connect",
@@ -525,7 +527,8 @@ def package_checks(
                 "Chosen by you after the run, fingerprinted, and recorded as chosen, not verified."
                 if stored else ""),
     ))
-    recorded = bool(framework) and bool(framework_version)
+    problem = engine_build_issue(framework_version, serving)
+    recorded = bool(framework) and bool(framework_version) and not problem
     checks.append(check(
         "runtime-build",
         "Exact serving runtime version",
@@ -534,7 +537,7 @@ def package_checks(
         observed=f"{framework} {framework_version}" if recorded else None,
         source=SOURCE_YOU,
         blocks="package",
-        recovery="" if recorded else
+        recovery=f"{problem} {ENGINE_BUILD_HELP}" if problem else "" if recorded else
                  "The inference runtime and its exact version, for example llama.cpp build "
                  "b10621. An application version (the LM Studio release, say) is a different "
                  "thing from the llama.cpp build it embeds; record the runtime build, and do "

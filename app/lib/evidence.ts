@@ -275,6 +275,8 @@ function namesAPlace(revision: string): boolean {
 
 function runtime(result: ResultRecord): EvidenceSection {
   const rows = [row("Framework", result.framework, { provenance: "contributor-declared" })];
+  const issue = result.engineBuildIssue;
+  if (issue) rows.push(row("Engine build", "Unclear", { note: issue + " Original declarations follow." }));
   if (!result.serving) {
     rows.push(row("Serving runtime build", result.frameworkVersion, {
       provenance: "contributor-declared",
@@ -285,9 +287,10 @@ function runtime(result: ResultRecord): EvidenceSection {
       { note: "Schema 1.0 did not record this separately." }));
   } else {
     const { engine, application, settings } = result.serving;
-    rows.push(row("Inference engine",
+    rows.push(row(issue ? "Declared engine and version" : "Inference engine",
       engine.name ? `${engine.name} ${engine.version ?? ""}`.trim() : null,
-      { provenance: engine.provenance, note: "What executed the weights." }));
+      { provenance: engine.provenance, note: issue
+        ? "Original entry. The engine build is unconfirmed." : "What executed the weights." }));
     rows.push(row("Hosting application",
       application ? `${application.name} ${application.version}` : null, {
         provenance: application?.provenance ?? null,

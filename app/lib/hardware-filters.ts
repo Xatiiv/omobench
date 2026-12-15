@@ -203,7 +203,8 @@ export function differingSettings(results: ResultRecord[]): string[] {
     ["model", r => r.model],
     ["profile (workload)", r => `${r.profile}|${r.profileSha256}`],
     ["quantization", r => r.quantization ?? NOT_RECORDED],
-    ["runtime", r => `${hardwareFacets(r).runtime} ${r.frameworkVersion}`],
+    ["runtime", r => JSON.stringify([hardwareFacets(r).runtime, r.serving?.application?.version,
+      r.serving?.engine.name, r.engineBuildIssue ? null : r.frameworkVersion])],
     ["execution mode", r => hardwareFacets(r).executionMode],
     ["context length", context],
     ["transport", r => r.transport.kind],
@@ -211,12 +212,4 @@ export function differingSettings(results: ResultRecord[]): string[] {
     ["tokenizer revision", r => r.tokenizer?.revision ?? NOT_RECORDED],
   ];
   return checks.filter(([, read]) => differs(read)).map(([label]) => label);
-}
-
-// "LM Studio 0.4.28 (build 2)", not "LM Studio LM Studio 0.4.28 (build 2)":
-// some recorded versions already carry the application's name.
-export function runtimeWithVersion(result: ResultRecord): string {
-  const name = hardwareFacets(result).runtime;
-  const version = result.frameworkVersion.trim();
-  return version.toLowerCase().startsWith(name.toLowerCase()) ? version : `${name} ${version}`.trim();
 }

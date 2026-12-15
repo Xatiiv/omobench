@@ -358,7 +358,10 @@ one is a separate, reviewed change. Local viewing and export need none of this.
    performed inference, so there is nothing to fill in. A GPU memory value can
    fill unknown VRAM for one detected vendor/model class; it cannot invent a
    GPU or replace already-detected VRAM. The CLI enforces these rules.
-3. Click **Identify model file** to record the identity of the weights the run
+3. On [Windows 0.1.3](user-guide.md#public-windows-013), save the model folder
+   in Connect and package before reloading. The following instructions for
+   saved fingerprints apply to a current source checkout.
+   Click **Identify model file** to record the identity of the weights the run
    used: a `sha256-manifest:` fingerprint of the GGUF file (all shards, for a
    split file), verified against the file recorded at run start, or chosen and
    confirmed by you for a reopened run. See

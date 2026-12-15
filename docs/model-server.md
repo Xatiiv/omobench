@@ -150,5 +150,7 @@ The API alias is separate from the canonical model identity used for packaging.
 For public results, supply the canonical model ID (catalogued or not), the
 weights' identity (an immutable revision or the file fingerprint from
 **Identify model file**), quantization, and the actual framework/version/settings. LM Studio should be recorded as
-`lmstudio`, not relabelled as a standalone llama.cpp server. Follow the
+`lmstudio` for the framework. Enter its release under **Application version**.
+Record the engine (such as llama.cpp) separately with its actual build in
+**Inference engine build** (**Exact framework version** on 0.1.3). Follow the
 [submission contract](submission-bundle.md).

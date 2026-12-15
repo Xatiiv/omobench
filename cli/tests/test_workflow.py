@@ -277,6 +277,16 @@ class GateSeparationTests(unittest.TestCase):
         self.assertIn("contributor's word", item["detail"])
         self.assertIn("Nothing here fetches a licence or a weight", item["detail"])
 
+    def test_engine_build_check_rejects_lm_studio_release_before_packaging(self):
+        app = {"name": "LM Studio", "version": "0.4.23"}
+        for build in ("LM Studio 0.4.28 (build 2)", "LM-Studio v0.4", "0.4.23"):
+            serving = {"runtime": {"engine": {"name": "llama.cpp", "version": build},
+                                   "application": app}}
+            checks = self.package(framework="lmstudio", framework_version=build, serving=serving)
+            self.assertIn("runtime-build", ids(checks, "package"))
+            self.assertIn("Application version", find(checks, "runtime-build")["recovery"])
+        self.assertNotIn("runtime-build", ids(self.package(framework_version="b10621"), "package"))
+
     def test_missing_packaging_metadata_blocks_packaging_not_running(self) -> None:
         checks = self.package(revision=None, framework_version=None)
         self.assertEqual(sorted(ids(checks, "package")), ["runtime-build", "weights-revision"])

@@ -7,6 +7,13 @@ and GitHub). This page goes deeper, mostly for running OmoBench from a source
 checkout. Use these checks in the terminal running OmoBench. Keep its Python
 interpreter, checkout, and model server in the intended environment.
 
+## My previous runs are missing after a Windows update
+
+Check the active checkout in **Setup**. Each managed revision has its own
+run folder. If the copy prompt was missing or a job did not appear,
+[recover the complete job folder](windows-installer.md#recover-missing-runs).
+Preserve the originals and skip any job that already exists at the destination.
+
 ## Linux paths fail in a MINGW64 terminal
 
 `MINGW64` means Windows Git Bash. A Linux path such as

@@ -664,6 +664,20 @@ test("host facts and per-card VRAM stay distinct even with a matching GPU label"
   assert.equal(assess(multi(false), multi(true), "exact").suitability, "ranking");
 });
 
+test("app releases cannot prove a repeat or a runtime change", () => {
+  for (const value of ["LM Studio 0.4.28 (build 2)", "lmstudio v0.4", "0.3.31"]) {
+    const ambiguous = variant((r, s) => { r.runtime.version = s.runtime.engine.version = value; });
+    assert.match(ambiguous.engineBuildIssue, /LM Studio/);
+    assert.ok(assess(ambiguous, ambiguous, "exact").blockers.includes("Engine build unclear"));
+    assert.ok(assess(bridged(), ambiguous, "runtime").blockers.includes("Engine build unclear"));
+    assert.equal(ranked(bridged(), ambiguous), true);
+    assert.match(assess(bridged(), ambiguous, "setups").missing.join(" "), /Engine build unclear/);
+  }
+  assert.equal(bridged().engineBuildIssue, undefined);
+  const mislabeled = variant((r, s) => { s.runtime.engine.name = "LM Studio"; });
+  assert.match(mislabeled.engineBuildIssue, /hosting application/);
+});
+
 test("hardware and runtime changes are disclosed together, never attributed to one", () => {
   const build = (r, s) => { r.runtime.version = s.runtime.engine.version = "another build"; };
   const base = bridged(), runtime = variant(build);

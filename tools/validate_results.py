@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # The standalone validator must work in a checkout without a pip install.
 if (ROOT / "cli" / "src").is_dir() and str(ROOT / "cli" / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "cli" / "src"))
-from omobench import profile_paths  # noqa: E402 (also used directly from source)
+from omobench import profile_paths, serving_metadata  # noqa: E402 (also used directly from source)
 
 SCHEMA_PATH = ROOT / "schema" / "benchmark-run.schema.json"
 RESULTS_PATH = ROOT / "results"
@@ -676,6 +676,7 @@ def validate_result(
     proposal_validator: Draft202012Validator | None = None,
     proposed_ids: dict[str, str] | None = None,
     new_submission: bool = False,
+    check_runtime: bool = False,
 ) -> list[str]:
     errors: list[str] = []
     relative = result_path.relative_to(ROOT)
@@ -801,6 +802,11 @@ def validate_result(
 
     # Last, so it never hides another finding: a bundle that is also below the
     # acceptance thresholds or was interrupted says so too.
+    if new_submission or check_runtime:
+        issue = serving_metadata.engine_build_issue(
+            result["runtime"]["version"], (result.get("environment") or {}).get("serving"))
+        if issue:
+            errors.append(f"{relative}: runtime.version: {issue} {serving_metadata.ENGINE_BUILD_HELP}")
     if new_submission:
         errors.extend(new_submission_errors(relative, result))
     return errors
@@ -818,7 +824,10 @@ def published_at(ref: str) -> set[str]:
 def main(argv: list[str] | None = None) -> int:
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    scope = parser.add_mutually_exclusive_group()
+    scope.add_argument("--runtime-since", metavar="REF",
+                       help="check engine build declarations on new bundles without enforcing typed weights yet")
+    scope.add_argument(
         "--new-since", metavar="REF",
         help="apply the new-submission rules to every bundle whose result.json is not present at "
              "this git ref (CI passes the pull request's base). Without it, every bundle is "
@@ -827,12 +836,14 @@ def main(argv: list[str] | None = None) -> int:
     # than whatever happens to be on this process's command line.
     args = parser.parse_args(argv or [])
     historical: set[str] | None = None
-    if args.new_since:
+    base = args.new_since or args.runtime_since
+    if base:
         try:
-            historical = published_at(args.new_since)
+            historical = published_at(base)
         except RuntimeError as error:
             # Fail closed: an unreadable base must not wave new bundles through.
-            print(f"--new-since: {error}", file=sys.stderr)
+            option = "--new-since" if args.new_since else "--runtime-since"
+            print(f"{option}: {error}", file=sys.stderr)
             return 2
     try:
         catalog = load_model_catalog(CATALOG_PATH)
@@ -858,7 +869,9 @@ def main(argv: list[str] | None = None) -> int:
         new = historical is not None and relative not in historical
         new_count += new
         errors.extend(validate_result(result_path, validator, catalog, run_ids, duplicate_keys,
-                                      proposal_validator, proposed_ids, new_submission=new))
+                                      proposal_validator, proposed_ids,
+                                      new_submission=new and bool(args.new_since),
+                                      check_runtime=new and bool(args.runtime_since)))
 
     if errors:
         print("\n".join(errors), file=sys.stderr)
@@ -869,7 +882,8 @@ def main(argv: list[str] | None = None) -> int:
                   "anything, with: python tools/check_evidence_bytes.py", file=sys.stderr)
         return 1
     print(f"Validated {len(result_files)} OmoBench result bundle(s)"
-          + (f", {new_count} under the new-submission rules." if historical is not None else "."))
+          + (f", {new_count} checked for runtime declarations." if args.runtime_since else
+             f", {new_count} under the new-submission rules." if historical is not None else "."))
     return 0
 
 

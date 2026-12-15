@@ -52,6 +52,10 @@ export function quantizationLabel(result: ResultRecord): string {
 export function runtimeLabel(result: ResultRecord): string {
   const engine = result.serving?.engine;
   const application = result.serving?.application;
+  if (result.engineBuildIssue) {
+    const host = application ? `${application.name} ${application.version}` : result.framework;
+    return `${host} · Engine build unclear`;
+  }
   const build = engine?.name
     ? `${engine.name} ${engine.version ?? ""}`.trim()
     : `${result.framework} ${result.frameworkVersion}`.trim();
@@ -401,6 +405,19 @@ export function assess(
 
   for (const dimension of dimensions) {
     const allowed = dimension.varies.includes(question);
+    if (dimension.group === "runtime" && dimension.id !== "app"
+        && (reference.engineBuildIssue || candidate.engineBuildIssue)) {
+      // The top-level version repeats the engine build. Neither copy is
+      // evidence for or against an engine change when the build is unclear.
+      if (dimension.id === "runtime") {
+        const side = reference.engineBuildIssue && candidate.engineBuildIssue ? "both runs"
+          : reference.engineBuildIssue ? "the reference run" : "the other run";
+        const explanation = `Engine build unclear on ${side}. Check the original runtime declarations.`;
+        missing.push(explanation);
+        if (question === "exact" || question === "runtime") exclude("Engine build unclear", explanation);
+      }
+      continue;
+    }
     if (dimension.id === "weights") {
       for (const [result, where] of [[reference, "the reference run"], [candidate, "the other run"]] as const) {
         if (!weightsIdentity(result).established) missing.push(`Weights identity is not established on ${where}`);
@@ -455,7 +472,7 @@ export function assess(
   if (question === "hardware" && !changed.has("hardware")) {
     exclude("No hardware difference established", "Choose runs with a recorded difference in serving hardware.");
   }
-  if (question === "runtime" && !changed.has("runtime")) {
+  if (question === "runtime" && !changed.has("runtime") && !blockers.includes("Engine build unclear")) {
     exclude("No runtime difference established", "Choose runs with a different engine or application build.");
   }
   if (changed.has("hardware") && changed.has("runtime")) {

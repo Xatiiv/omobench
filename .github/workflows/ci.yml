@@ -38,7 +38,14 @@ jobs:
       - name: Run registry validator unit tests
         run: python -m unittest discover -s tools/tests -v
       - name: Validate submitted result bundles
-        run: python tools/validate_results.py
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -n "$PR_BASE" ]; then
+            python tools/validate_results.py --runtime-since "$PR_BASE"
+          else
+            python tools/validate_results.py
+          fi
 
   runner-fixtures:
     name: CPU runner integration fixtures (Python ${{ matrix.python }})
