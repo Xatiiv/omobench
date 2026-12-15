@@ -270,6 +270,28 @@ class RegistryFixture(unittest.TestCase):
 
 
 class ValidateResultsTests(RegistryFixture):
+    def test_no_user_profile_in_any_distributable_file(self):
+        bundle = self.results_path / "qwen3-4b" / "2026-08-30-run-fixture-1234"
+        path = "/mnt/c/Users/Example Person/AppData/Local"
+        for name in (*ARTIFACT_CONTENTS, "result.json", "model-proposal.json"):
+            with self.subTest(name=name):
+                write_bundle(bundle, artifact_contents={
+                    name: gzip.compress(json.dumps({"path": path}).encode())
+                    if name == "raw_runner_output" else path.encode()
+                } if name in ARTIFACT_CONTENTS else {})
+                if name.endswith(".json"):
+                    (bundle / name).write_text(json.dumps({"path": path}), encoding="utf-8")
+                code, _, errors = self.run_main()
+                self.assertEqual(code, 1)
+                self.assertIn("privacy:", errors)
+                self.assertNotIn("Example Person", errors)
+
+    def test_unreadable_compressed_evidence_fails_closed(self):
+        write_bundle(self.results_path / "run", artifact_contents={"raw_runner_output": b"broken"})
+        code, _, errors = self.run_main()
+        self.assertEqual(code, 1)
+        self.assertIn("privacy check", errors)
+
     def test_empty_registry_succeeds(self) -> None:
         exit_code, stdout, _ = self.run_main()
         self.assertEqual(exit_code, 0)

@@ -728,17 +728,27 @@ The benchmark itself talks only to your model server.
 
 ### What becomes public
 
-Everything in the evidence bundle becomes public as soon as the pull request is
-created, before any review: the measurements, the model and runtime details,
+After you confirm, the panel uploads the files to a public branch. Anyone
+can read them even if opening the pull request fails. This includes the
+measurements, model and runtime details,
 your hardware description, the operating system, your GitHub account name,
 and the submitter name you entered.
 
-For runs made with the current version, OmoBench redacts some things as the
+**Windows users of 0.1.3 and the 0.1.4 candidate** should check
+`guidellm.stdout.log` for a Windows profile path such as
+`/mnt/c/Users/[account]/`, including paths split over several lines.
+If you find one, stop before uploading. Use the
+[redaction procedure](submission-bundle.md#evidence-collected-before-that)
+from a current source checkout and review the copy.
+
+For runs made with a current source checkout, OmoBench redacts some things as the
 evidence is written: the server address it measured and other loopback
 addresses become `<LOCAL_ENDPOINT>`, fields such as `api_key` or `access_token`
 and `Bearer` headers become `<REDACTED_CREDENTIAL>`, and the run folder,
 checkout and home directory become `<RUN_DIRECTORY>`, `<CHECKOUT>` and `<HOME>`.
-Validation also scans for these. It does not understand everything a file may
+The panel and registry validator check for recognised home directories.
+The CLI’s `scan-evidence` command also checks for common credentials and
+loopback addresses. It does not understand everything a file may
 contain: anything else you typed into a field, a model's output, or a server
 setting that includes a secret in an unusual form is not recognised. Evidence
 from older versions may not be redacted at all (see

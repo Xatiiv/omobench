@@ -92,6 +92,29 @@ class SubmissionTests(unittest.TestCase):
         change(data)
         path.write_text(json.dumps(data))
 
+    def test_profile_in_log_blocks_upload_but_permits_local_review(self):
+        from hashlib import sha256
+        data = b"output /mnt/e/Users/Example Person/AppData/Local/OmoBench/source/aa\n  bb/out\n"
+        (self.run / "guidellm.stdout.log").write_bytes(data)
+        self.change_result(lambda r: r["artifacts"]["runner_stdout_log"].update(
+            sha256="sha256:" + sha256(data).hexdigest()))
+        with patch("omobench.ui_submission.GitHub") as github:
+            preview = prepare_submission(self.root, self.run)
+            self.assertFalse(preview["can_submit"])
+            self.assertIn("a home directory", preview["message"])
+            self.assertNotIn("Example Person", preview["message"])
+            github.assert_not_called()
+        self.assertEqual(bundle_snapshot(self.root, self.run, allow_unacceptable=True)[1]
+                         ["guidellm.stdout.log"], data)
+        with self.assertRaisesRegex(UIError, "privacy"):
+            bundle_snapshot(self.root, self.run)
+
+    def test_upload_checks_final_bytes_even_after_validation(self):
+        self.change_result(lambda r: r["runtime"].update(arguments=["/mnt/c/Users/Example/private"]))
+        with patch("omobench.ui_submission.validate_bundle", return_value=[]):
+            with self.assertRaisesRegex(UIError, "Upload blocked. result.json"):
+                bundle_snapshot(self.root, self.run)
+
     def test_real_validator_gates_catalog_revisions_and_artifact_hashes(self):
         self.assertEqual(validate_bundle(self.root, self.run), [])
         original = (self.run / "result.json").read_bytes()

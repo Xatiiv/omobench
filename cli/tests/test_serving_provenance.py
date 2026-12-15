@@ -742,7 +742,7 @@ class RepackagingTests(PackagingFixture):
             code, destination = self.repackage(
                 run, fixtures.bridged_declaration(result=self.result_section()))
         self.assertEqual(code, 2)
-        self.assertIn("a home directory: /home/someone", errors.getvalue())
+        self.assertIn("a home directory", errors.getvalue())
         self.assertIn("omobench redact", errors.getvalue())
         self.assertFalse(destination.exists())
 

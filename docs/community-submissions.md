@@ -5,6 +5,13 @@ Benchmark execution and acceptance rules are unchanged. A completed run is not
 necessarily eligible for publication. No result is uploaded during sign-in,
 packaging, validation, or preview.
 
+**Review before uploading.** Files can become public on the branch even if
+the pull request fails. Check every file for personal paths, including the
+runner log and decompressed report. Windows builds through 0.1.4 can miss
+wrapped paths. Keep affected bundles local and use the
+[redaction procedure](submission-bundle.md#evidence-collected-before-that)
+in a current checkout.
+
 ## Contributor flow
 
 1. Finish a benchmark and open **Review & share** in the panel. Run **Identify

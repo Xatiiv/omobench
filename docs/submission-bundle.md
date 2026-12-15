@@ -281,7 +281,7 @@ a server configured with a key they can publish the key.
 
 Runs made from a current checkout are redacted as they are written — before
 the raw report is compressed, and therefore before it is hashed, so the
-published bytes and the recorded hash still agree. Four kinds of thing go:
+published bytes and the recorded hash still agree. These replacements cover common patterns.
 
 | In the evidence | Becomes |
 | --- | --- |
@@ -295,7 +295,19 @@ Measurements are never touched. A field name like `prompt_tokens` or
 `first_output_token_iteration` is not a credential and is left exactly as the
 runner wrote it.
 
+The source panel and registry validator check all referenced evidence,
+`result.json` and any model proposal for home directories. The panel checks
+the final bytes before either GitHub upload route. A personal path blocks
+submission, but a complete local bundle remains available for inspection.
+The privacy check refuses unreadable files and limits each scan to 64 MiB
+after decompression. A public branch can expose files before CI runs.
+
 ### Evidence collected before that
+
+Windows 0.1.3 and the 0.1.4 candidate can miss profile paths in wrapped
+output. Use a current source checkout for the commands below. Look for
+`/mnt/c/Users/[account]/` and other personal paths in the runner log and
+decompressed report. Never upload an unreviewed copy.
 
 Redaction at write time cannot reach backwards, and a run that already
 happened is hours of real measurement that nothing would be gained by taking
@@ -306,6 +318,12 @@ omobench scan-evidence --run-dir .omobench-runs/ui/job-<id>/run-<id>
 omobench redact --run-dir .omobench-runs/ui/job-<id>/run-<id> \
                 --output-dir .omobench-runs/run-<id>-redacted
 ```
+
+The scan includes any existing result and proposal. The redacted copy
+contains the four source artifacts only. Package it again with safe metadata,
+regenerate any proposal, then scan the new bundle and inspect every file.
+Keep the original. For an already submitted result, contact the maintainer
+privately instead of posting the path or editing the published bundle.
 
 `redact` reads the original and never writes to it. It prints each
 distributable file's hash before and after, unpacks and repacks the
