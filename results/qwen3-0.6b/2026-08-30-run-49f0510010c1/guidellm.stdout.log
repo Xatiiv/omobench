@@ -1,5 +1,5 @@
 ✔ OpenAIHTTPBackend backend validated with model Qwen/Qwen3-0.6B
-  {'kind': 'openai_http', 'target': 'http://127.0.0.1:8080', 'model': 'Qwen/Qwen3-0.6B', 'request_format':              
+  {'kind': 'openai_http', 'target': '<LOCAL_ENDPOINT>', 'model': 'Qwen/Qwen3-0.6B', 'request_format':              
   '/v1/chat/completions', 'api_key': None, 'api_routes': {'/health': 'health', '/v1/models': 'v1/models',               
   '/v1/completions': 'v1/completions', '/v1/chat/completions': 'v1/chat/completions', '/v1/embeddings': 'v1/embeddings',
   '/v1/responses': 'v1/responses', '/v1/audio/transcriptions': 'v1/audio/transcriptions', '/v1/audio/translations':     
@@ -28,7 +28,7 @@ Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF
   'cooldown': {'percent': 0.1, 'value': None, 'mode': 'prefer_duration'}}                                               
 ✔ Output formats resolved
   [{'kind': 'json', 'path':                                                                                             
-  '/mnt/c/Users/vitta/Code/omobench/.omobench-runs/run-49f0510010c1/guidellm-benchmarks.json'}]                         
+  '<RUN_DIRECTORY>/guidellm-benchmarks.json'}]                         
 ✔ Setup complete, starting benchmarks...
 
 
@@ -93,4 +93,4 @@ Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF
 
 
 ✔ Benchmarking complete, generated 1 benchmark(s)
-…   json    : /mnt/c/Users/vitta/Code/omobench/.omobench-runs/run-49f0510010c1/guidellm-benchmarks.json
+…   json    : <RUN_DIRECTORY>/guidellm-benchmarks.json
