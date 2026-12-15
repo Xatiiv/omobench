@@ -35,8 +35,7 @@
   'mode': 'requests'}}                                                          
 ✔ Output formats resolved
   [{'kind': 'json', 'path':                                                     
-  '/mnt/c/Users/Xativ/AppData/Local/OmoBench/source/6822f9368c43b0eebe9f08065fd0
-  f58ca0752d0a/.omobench-runs/ui/job-3181deacc33f4c9d/run-d680a6176e5e/guidellm-
+  '<RUN_DIRECTORY>/guidellm-
   benchmarks.json'}]                                                            
 ✔ Setup complete, starting benchmarks...
 
@@ -103,6 +102,5 @@
 
 ✔ Benchmarking complete, generated 1 benchmark(s)
 …   json    : 
-/mnt/c/Users/Xativ/AppData/Local/OmoBench/source/6822f9368c43b0eebe9f08065fd0f58
-ca0752d0a/.omobench-runs/ui/job-3181deacc33f4c9d/run-d680a6176e5e/guidellm-bench
+<RUN_DIRECTORY>/guidellm-bench
 marks.json

@@ -27,6 +27,12 @@ export default function RunPage() {
         <h1>Find out what<br />your setup can do.</h1>
         <p>Connect the model server you already run, confirm your hardware and run a fixed workload. OmoBench runs on your computer and keeps the evidence with you.</p>
       </section>
+      <aside className="mb-6 rounded-lg border border-amber-300/40 p-4 text-sm leading-6 text-amber-100">
+        <strong>Before sharing a Windows result</strong>
+        <p>Older builds, including 0.1.3, can leave your Windows account name in the runner log.
+          Review every file, including guidellm.stdout.log and the decompressed report.
+          If you see a personal path, keep the bundle local. A public branch can expose files before a pull request opens.</p>
+      </aside>
       <div className="launch-grid">
         <section className="launch-card launch-primary">
           <p className="eyebrow">01 / ALREADY INSTALLED</p>
@@ -76,7 +82,7 @@ export default function RunPage() {
           <p>In an OmoBench checkout, with a Python 3.10+ environment activated (3.12 is tested), install the panel and the pinned benchmark runner, then start the panel:</p>
           <pre className="overflow-auto rounded-lg bg-black/20 p-4 text-brand-200"><code>{"python -m pip install -e './cli[ui,runner]'\nomobench ui"}</code></pre>
           <p>Keep the terminal open and use the full link it prints, including its <code>#token=</code> part. The panel opens at <strong>Connect your model server</strong>; enter your server&apos;s address, such as <code>http://127.0.0.1:1234</code> for LM Studio, and press <strong>Connect</strong>.</p>
-          <p>CPU, GPU and split CPU/GPU runs can all be packaged and submitted. Nothing is uploaded until you review the files and create a pull request, and a result appears here only after review, merge and a site build.</p>
+          <p>CPU, GPU and split CPU/GPU runs can all be packaged and submitted. After you confirm, the panel uploads the files to a public branch and then opens a pull request. The result appears here after review, merge and a site build.</p>
           <a className="inline-block text-brand-300 underline" href={userGuideSection("linux-macos-or-windows-without-the-installer")}>Read the setup instructions ↗</a>
         </div>
       </details>

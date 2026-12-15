@@ -183,7 +183,7 @@
     },
     "runner_stdout_log": {
       "path": "guidellm.stdout.log",
-      "sha256": "sha256:ee6bade928092f5ab6d20f5e501300778a7ebfe047461913135dde43940d9479"
+      "sha256": "sha256:7a5648049c4c237cef38074e5098fcffed76a6165c61674c44c58ed91bd5eeb9"
     },
     "environment_snapshot": {
       "path": "environment.json",

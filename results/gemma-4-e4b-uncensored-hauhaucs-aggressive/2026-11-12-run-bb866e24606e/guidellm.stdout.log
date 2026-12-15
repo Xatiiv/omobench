@@ -36,8 +36,7 @@ gemma-4-e4b-uncensored-hauhaucs-aggressive
   'mode': 'requests'}}                                                          
 ✔ Output formats resolved
   [{'kind': 'json', 'path':                                                     
-  '/mnt/c/Users/Xativ/AppData/Local/OmoBench/source/535df02454421281bda672e5ab5f
-  b7cc2d40db01/.omobench-runs/ui/job-048d1f737b05f29a/run-bb866e24606e/guidellm-
+  '<RUN_DIRECTORY>/guidellm-
   benchmarks.json'}]                                                            
 ✔ Setup complete, starting benchmarks...
 
@@ -104,6 +103,5 @@ gemma-4-e4b-uncensored-hauhaucs-aggressive
 
 ✔ Benchmarking complete, generated 1 benchmark(s)
 …   json    : 
-/mnt/c/Users/Xativ/AppData/Local/OmoBench/source/535df02454421281bda672e5ab5fb7c
-c2d40db01/.omobench-runs/ui/job-048d1f737b05f29a/run-bb866e24606e/guidellm-bench
+<RUN_DIRECTORY>/guidellm-bench
 marks.json
