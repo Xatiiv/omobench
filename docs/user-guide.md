@@ -494,7 +494,8 @@ when these match, or when the difference is the thing you are asking about:
   helps at all, depends on the hardware, the runtime and its settings. It is
   also a different set of weights;
 - the **runtime** (for example llama.cpp inside LM Studio) and its version;
-- the **benchmark profile**;
+- the **benchmark profile**, its checksum and the GuideLLM version;
+- the **tokenizer** source and revision that counted the tokens;
 - the **context length** and other server settings;
 - **concurrency**, which is fixed by the profile;
 - **CPU/GPU placement**: where the weights run changes speed a great deal. A
@@ -515,13 +516,18 @@ To see **one model on different hardware**, choose the Model, Quantization and
 Profile, and leave the hardware filters open. To see **different models on one
 setup**, choose the CPU, Inference GPU and Profile, and leave the model open.
 
-Filters select results; they do not make every selected result comparable.
-When the rows you see differ in something like quantization or context length,
-the page names it. For a careful side-by-side view, open **Compare**. Choose a
-reference run and answer **What are you comparing?**, for example
-"Different hardware, same everything else". The page then shows only the runs
-that differ in the way that question allows, and lists the others under runs
-excluded from direct comparison with the reason.
+Filters narrow the list. Open **Compare** and choose **Same workload
+across setups** to see which runs qualify for the leaderboard. Select
+**Repeat of the same setup** to check the recorded hardware and software
+as well. A change in runtime build can leave a run on the leaderboard
+while ruling it out as a repeat.
+
+For a desktop and laptop with different GPUs, choose **Different hardware**.
+If the page says **Hardware and runtime differ**, either change may have
+affected speed. Check the setup details before drawing a conclusion about
+the GPU. To explore different models on the same hardware, choose
+**Workloads on matching hardware**. The [comparison guide](comparing-results.md)
+explains all six views and what can exclude a run.
 
 You can also open your own `result.json` on the Compare page with **Open your
 result.json**. It stays in your browser and is not uploaded.

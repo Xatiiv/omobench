@@ -12,64 +12,70 @@ does not produce a percentage or an infinite improvement claim.
 
 ## What are you comparing?
 
-Choose the question first. "Comparable" is a property of two runs **and a
-question**: asking which of two machines is faster requires the hardware to
-differ, and refusing that pair because it differs would answer a question
-nobody asked. The questions, what each one means to vary, and the three
-outcomes are set out in [guided-workflow.md](guided-workflow.md).
+Start with **Same workload across setups** to see how complete systems
+performed. Choose **Repeat of the same setup** to check whether two runs
+describe the same configuration. The question changes which runs you can
+inspect side by side. The leaderboard always uses the first rule.
 
-**Why this comparison?** explains every run placed beside the reference: the
-reasons behind the verdict, the information nobody recorded, and the
-differences that remain.
+For example, changing the inference engine build on one PC can leave both
+runs on the leaderboard. The new run fails the repeat check. Choose
+**Different serving runtime** to inspect the effect of that change. If the
+CPU also changed, choose **Different hardware** and look for **Hardware and
+runtime differ**. Either change may have affected the result.
 
-Ranking is stricter than looking, and the leaderboard is unchanged whatever
-question is chosen above it.
+**Why this comparison?** lists differences and missing facts. Expand the
+excluded runs to see which check failed. Exploratory charts show raw values
+without percentage gains or a winner. See the
+[question table](guided-workflow.md#comparison-questions) for all six views.
 
 ## What counts as compatible
 
-Direct comparisons and the run leaderboard require exact matches for:
+Every view requires the same benchmark profile ID and checksum, GuideLLM
+version, transport and serving arrangement. Bridge latency is included in
+the measurements. Direct and Windows–WSL bridge runs stay separate. A
+suspension or unexplained clock jump rules out comparison.
 
-- Catalog model ID.
-- The weights, by typed identity: the same file fingerprint
-  (`sha256-manifest:`), or the same repository and commit. A fingerprint and a
-  commit are never treated as the same thing. A record with only a bare
-  `model.revision` (every record made before identities were typed) stays
-  readable and shows that revision, but establishes no weights identity: the
-  old contract said "an immutable model revision or commit SHA" and never
-  recorded which, so two equal strings are not evidence of the same bytes,
-  whatever their length. A folder path, a URL or a moving label establishes
-  nothing either. Such a run is excluded from direct comparison with the
-  reason, and two runs that both lack an identity are never counted as
-  agreeing. A fingerprint chosen by the contributor after the run still
-  compares, and the comparison says so.
-- Recorded quantization. Missing quantization cannot establish a match.
-- Profile ID and the SHA-256 of its contents.
-- GuideLLM version.
-- Transport. A run measured through the Windows–WSL bridge carries that
-  bridge's latency inside every number it reports, and it was never
-  subtracted, so it is comparable with other bridged runs and not with direct
-  ones. This holds under every question.
-- Serving arrangement: serving on one machine while measuring on another is an
-  arrangement rather than a setting.
-- Weight placement, where recorded. Splitting the weights across CPU and GPU is
-  the arrangement that would otherwise hide inside "GPU".
-- Tokenizer source, where recorded. Token counts are whichever tokenizer
-  produced them. Two results that both omit it agree about it; one recording it
-  and one not is a difference.
-- Catalog status. A model proposed for review has real measurements and an
-  identity that is still a request, so it is readable but not rankable.
+### Same workload across setups
 
-Hardware, execution device, operating system, runtime version and runtime
-arguments may differ. They remain visible in the setup cards. These are
-comparisons of complete setups, not controlled claims about the effect of one
-component. Matching metadata does not independently prove that a server executed
-the declared configuration. Configuration fingerprints deliberately do not gate
-comparison, because they include the hardware being compared.
+The leaderboard also requires the following.
 
-The leaderboard ranks **runs** within the matching workload and the hardware
-filters chosen above it (CPU, inference GPU, VRAM per inference GPU, system RAM,
-execution and transport). Repeat runs count separately. Ties share a rank; it is not a percentile
-or a ranking of unique people or machines. Unmatched runs are listed with reasons.
+- Matching model ID and quantization. A proposed model is ineligible.
+- Matching typed weights identity. Use the same file fingerprint
+  (`sha256-manifest:`) or the same repository and commit. A fingerprint
+  and a repository commit identify different things. A bare revision,
+  folder path or moving label cannot establish a match. The page flags a
+  file chosen after the run.
+- The same recorded context length and tokenizer source, kind and revision.
+  The revision identifies the loaded snapshot commit or local tokenizer file
+  hash. Missing revisions cannot establish equal token counts, even when
+  the repository names agree.
+- Consistent placement. CPU-only and GPU-only runs can share a leaderboard.
+  Split runs need the same recorded split detail and stay separate from
+  runs where the weights were all on one device.
+
+The leaderboard orders published runs, including repeated measurements.
+Ties share a rank. Hardware, operating system, runtime builds and other
+settings can vary. Expand a row to inspect differences from the reference.
+Filtering the list never changes the matching rules. Private results and
+fictional examples never join the community leaderboard.
+
+### Repeat of the same setup
+
+A repeat must also match the serving CPU, reported RAM, execution device,
+inference GPU models, counts and VRAM per card. Two 8 GB cards differ from
+one 16 GB card. An installed card that did no inference is ignored.
+Recorded core counts, thread counts and installed RAM are checked separately.
+
+The check also compares the serving OS, transport protocol, bridge version,
+runtime and engine builds,
+hosting application, placement, other recorded server settings and ordered
+startup arguments. Setting order does not matter. Missing required facts
+block a repeat. Optional details such as driver versions must agree if
+either run records them. Missing details are shown separately.
+
+Matching declarations cannot prove that the same physical machine served
+both runs or that an unrecorded setting stayed the same. Keep the model file,
+server settings and connection fixed when collecting repeats.
 
 ## Compare a private result
 

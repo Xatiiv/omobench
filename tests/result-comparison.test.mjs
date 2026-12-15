@@ -35,7 +35,7 @@ function legacyRecord() { return readResultRecord("test fixture", fixture()); }
 const FIXTURE_WEIGHTS = { fileCount: 1, identity: "content-hash", kind: "local-files",
   manifestSha256: `sha256:${"1".repeat(64)}`, provenance: "verified-at-run-start", repository: null, repositoryRevision: null };
 function record() { return { ...legacyRecord(), weights: FIXTURE_WEIGHTS }; }
-function entry(key, value, origin = "registry") { return { key, origin, result: { ...record(), outputTokensPerSecond: value, ttftP50: value } }; }
+function entry(key, value, origin = "registry") { return { key, origin, result: { ...withServing(), outputTokensPerSecond: value, ttftP50: value } }; }
 
 test("reads final measured latency, profile identity and reliability without recomputing throughput", () => {
   const result = record();
@@ -45,8 +45,9 @@ test("reads final measured latency, profile identity and reliability without rec
 });
 
 test("different hardware, runtime and fingerprints remain comparable", () => {
-  const base = record();
-  const other = { ...base, executionDevice: "gpu", hardware: { ...base.hardware, cpu: "Another CPU", gpus: [{ model: "Fixture GPU", count: 1, memoryGb: 16 }] }, framework: "vllm", frameworkVersion: "other-version", configurationFingerprint: `sha256:${"b".repeat(64)}`, runtimeArguments: ["--other-setting"] };
+  const base = example("example-reference");
+  const other = { ...example("example-gpu-a"), framework: "vllm", frameworkVersion: "other-version",
+    configurationFingerprint: `sha256:${"b".repeat(64)}`, runtimeArguments: ["--other-setting"] };
   assert.deepEqual(incompatibilities(base, other), []);
 });
 
@@ -65,7 +66,7 @@ test("every workload identity difference excludes direct comparison", () => {
 });
 
 test("unknown quantization cannot form a ranking even against itself", () => {
-  const unknown = { ...record(), quantization: null };
+  const unknown = { ...withServing(), quantization: null };
   assert.deepEqual(incompatibilities(unknown, unknown), ["Quantization not recorded"]);
   assert.deepEqual(eligibleLeaderboard([{ key: "unknown", origin: "registry", result: unknown }], unknown, "registry"), []);
 });
@@ -125,8 +126,8 @@ test("ranking reverses for latency, keeps ties, and does not mutate records", ()
 
 test("private, example and incompatible records never enter community rankings", () => {
   const rows = [entry("real", 10), entry("private", 999, "local"), entry("demo", 9999, "example"), { ...entry("other", 100), result: { ...record(), profile: "different-v1" } }];
-  assert.deepEqual(eligibleLeaderboard(rows, record(), "registry").map(r => r.key), ["real"]);
-  assert.deepEqual(eligibleLeaderboard(rows, record(), "example").map(r => r.key), ["demo"]);
+  assert.deepEqual(eligibleLeaderboard(rows, withServing(), "registry").map(r => r.key), ["real"]);
+  assert.deepEqual(eligibleLeaderboard(rows, withServing(), "example").map(r => r.key), ["demo"]);
   assert.deepEqual(eligibleLeaderboard([], record(), "registry"), []);
 });
 
@@ -170,7 +171,7 @@ function fact(value, provenance = "contributor-declared") {
 }
 
 // A bridged AMD desktop. Entirely synthetic; no machine like this was measured.
-function bridgedFixture(overrides = {}) {
+function legacyBridgedFixture(overrides = {}) {
   const base = fixture();
   const checksum = `sha256:${"a".repeat(64)}`;
   return {
@@ -212,6 +213,13 @@ function bridgedFixture(overrides = {}) {
     configuration_fingerprint: checksum,
     ...overrides,
   };
+}
+
+function bridgedFixture(overrides = {}) {
+  const document = legacyBridgedFixture();
+  document.schema_version = "1.2";
+  document.model.tokenizer.revision = "a".repeat(40);
+  return { ...document, ...overrides };
 }
 
 function bridged(overrides) { return readResultRecord("bridged fixture", bridgedFixture(overrides)); }
@@ -384,7 +392,7 @@ test("the site shows an uncatalogued result's eligibility as what made it publis
 });
 
 test("a legacy result's eligibility section says nobody collected any, not that there is none", () => {
-  for (const [name, document] of [["1.0", fixture()], ["1.1", bridgedFixture()]]) {
+  for (const [name, document] of [["1.0", fixture()], ["1.1", legacyBridgedFixture()]]) {
     const summary = summarize(readResultRecord(name, document));
     const section = summary.sections.find((entry) => entry.id === "eligibility");
     assert.equal(section.rows[0].recorded, false, name);
@@ -521,9 +529,9 @@ test("a legacy result reads as not recorded rather than as not interrupted", () 
   const legacy = record();
   assert.equal(legacy.schemaVersion, "1.0");
   assert.equal(legacy.execution, null);
-  const modern = readResultRecord("modern", bridgedFixture());
+  const modern = readResultRecord("modern", legacyBridgedFixture());
   assert.equal(modern.execution, null, "1.1 without the block is also 'not recorded'");
-  assert.equal(assess(legacy, legacy).suitability, "ranking");
+  assert.ok(!assess(legacy, legacy).blockers.some(text => /suspend|clock/i.test(text)));
 });
 
 test("the fields a recorded execution block exposes survive ingestion", () => {
@@ -563,8 +571,8 @@ test("a proposed model does not join a catalogued leaderboard", () => {
 test("legacy results stay readable but are not comparable on their weights", () => {
   const legacy = legacyRecord();
   assert.equal(legacy.modelRevision, "immutable-fixture-revision");
-  assert.deepEqual(incompatibilities(legacy, legacy), ["Weights identity not established"]);
-  assert.deepEqual(incompatibilities(record(), record()), []);
+  assert.ok(incompatibilities(legacy, legacy).includes("Weights identity not established"));
+  assert.ok(incompatibilities(record(), record()).includes("Tokenizer revision not recorded"));
 });
 
 test("serving labels say which arrangement produced the numbers", () => {
@@ -596,17 +604,120 @@ test("a repeat of the same setup ranks, and says the workload is what matched", 
   assert.equal(assessment.suitability, "ranking");
   assert.deepEqual(assessment.blockers, []);
   assert.match(assessment.reasons.join(" "), /declared workload matches/);
-  assert.equal(suitabilityLabel(assessment), "Directly comparable");
+  assert.equal(suitabilityLabel(assessment), "Recorded setup matches");
 });
 
-test("hardware and engine build differing never stops a comparison", () => {
-  const other = { ...withServing(), hardware: { ...withServing().hardware, display: "Another box" },
-                  framework: "vllm", frameworkVersion: "0.11.0", executionDevice: "cpu" };
-  for (const question of ["exact", "hardware", "runtime", "model"]) {
-    const assessment = assess(withServing(), other, question);
-    assert.equal(assessment.suitability, "ranking", question);
-    assert.match(assessment.differences.join(" "), /Serving hardware|Runtime build|Execution device/);
+// Parse each variation just as the registry and private import do. The same
+// pair goes through the question picker and the independent leaderboard.
+function variant(change) {
+  const raw = bridgedFixture();
+  raw.run_id = "run-fixture-other";
+  change(raw, raw.environment.serving);
+  return readResultRecord("comparison variant", raw);
+}
+function ranked(a, b) {
+  return eligibleLeaderboard([{ key: "peer", result: b, origin: "registry" }], a, "registry").length === 1;
+}
+
+test("a workload match need not be a repeat, and labels are not hardware facts", () => {
+  const base = bridged();
+  for (const change of [
+    (r, s) => { r.hardware.cpu = s.host.cpu.value = "Other CPU"; },
+    (r, s) => { r.hardware.ram_gb = s.host.ram_gb.value = 32; },
+    (r, s) => { r.hardware.gpus[0].count = s.accelerators[0].count = 2; },
+    (r, s) => { r.hardware.gpus[0].memory_gb = s.accelerators[0].memory_gb = 8; },
+    (r, s) => { r.hardware.gpus[0].model = s.accelerators[0].model = "Other GPU"; },
+  ]) {
+    const other = variant(change);
+    for (const [a, b] of [[base, other], [other, base]]) {
+      assert.equal(ranked(a, b), true);
+      assert.equal(assess(a, b, "hardware").suitability, "qualified");
+      for (const q of ["exact", "runtime", "workload"]) assert.equal(assess(a, b, q).suitability, "unsuitable", q);
+    }
   }
+  const renamed = { ...base, hardware: { ...base.hardware, display: "Different formatting" } };
+  assert.equal(assess(base, renamed, "exact").suitability, "ranking");
+  assert.equal(assess(base, renamed, "hardware").suitability, "unsuitable");
+});
+
+test("host facts and per-card VRAM stay distinct even with a matching GPU label", () => {
+  const hardware = (overrides = {}) => variant((r, s) => Object.assign(s.host, {
+    cpu_cores: fact(8), cpu_threads: fact(16), ram_installed_gb: fact(64), ...overrides,
+  }));
+  for (const key of ["cpu_cores", "cpu_threads", "ram_installed_gb"]) {
+    const changed = hardware({ [key]: fact(32) });
+    assert.equal(assess(hardware(), changed, "workload").suitability, "unsuitable");
+    assert.equal(assess(hardware(), changed, "exact").suitability, "unsuitable");
+    assert.equal(ranked(hardware(), changed), true);
+  }
+  const two = variant((r, s) => {
+    r.hardware.gpus[0].count = s.accelerators[0].count = 2;
+    r.hardware.gpus[0].memory_gb = s.accelerators[0].memory_gb = 8;
+  });
+  assert.ok(assess(bridged(), two, "exact").blockers.includes("Different inference GPU layout"));
+  const multi = reverse => variant((r, s) => {
+    const extra = { vendor: "amd", model: "Other GPU", count: 1, memory_gb: 8 };
+    r.hardware.gpus.push(extra);
+    s.accelerators.push({ ...extra, role: "inference", provenance: "detected" });
+    if (reverse) { r.hardware.gpus.reverse(); s.accelerators.reverse(); }
+  });
+  assert.equal(assess(multi(false), multi(true), "exact").suitability, "ranking");
+});
+
+test("hardware and runtime changes are disclosed together, never attributed to one", () => {
+  const build = (r, s) => { r.runtime.version = s.runtime.engine.version = "another build"; };
+  const base = bridged(), runtime = variant(build);
+  assert.equal(assess(base, runtime, "runtime").suitability, "qualified");
+  assert.equal(assess(base, runtime, "hardware").suitability, "unsuitable");
+  const both = variant((r, s) => { build(r, s); r.hardware.cpu = s.host.cpu.value = "New CPU"; });
+  for (const other of [runtime, both]) {
+    assert.equal(assess(base, other, "exact").suitability, "unsuitable");
+    assert.equal(ranked(base, other), true);
+  }
+  const pair = assess(base, both, "hardware");
+  assert.equal(pair.suitability, "qualified");
+  assert.match(pair.reasons.join(" "), /Hardware and runtime differ/);
+  assert.match(pair.differences.join(" "), /Serving CPU.*Runtime build/);
+});
+
+test("tokenizer commits, local hashes and unknown revisions never silently agree", () => {
+  for (const revision of ["b".repeat(40), "local-sha256:" + "c".repeat(64), null, "main"]) {
+    const other = variant(r => { r.model.tokenizer.revision = revision; });
+    for (const question of ["exact", "setups", "hardware", "runtime"]) {
+      assert.match(assess(bridged(), other, question).blockers.join(" "), /tokenizer revision/i);
+    }
+    assert.equal(ranked(bridged(), other), false);
+    assert.equal(assess(bridged(), other, "model").suitability, "qualified");
+    if (revision === null || revision === "main") {
+      assert.equal(ranked(other, other), false);
+      assert.match(assess(other, other, "exact").missing.join(" "), /Tokenizer revision/);
+    }
+  }
+});
+
+test("repeat checks include engine, host application, server settings, arguments and split detail", () => {
+  const base = bridged();
+  for (const change of [
+    (r, s) => { s.runtime.engine.name = "Different engine"; },
+    (r, s) => { s.runtime.engine.version = "different"; },
+    (r, s) => { s.runtime.application.version = "different"; },
+    (r, s) => { s.runtime.settings.push({ name: "threads", ...fact("6") }); },
+    r => { r.runtime.arguments.reverse(); },
+    r => { r.hardware.driver_version = "other"; },
+    r => { r.environment.transport.bridge_version = "another bridge version"; },
+  ]) {
+    const other = variant(change);
+    assert.equal(assess(base, other, "exact").suitability, "unsuitable");
+    assert.equal(ranked(base, other), true);
+  }
+  const split = detail => variant((r, s) => { s.placement = { ...s.placement, mode: "cpu-gpu-offload", detail }; });
+  const a = split("32 layers"), b = split("33 layers");
+  assert.equal(assess(a, b, "exact").suitability, "unsuitable");
+  assert.equal(ranked(a, b), false);
+  const settings = names => variant((r, s) => {
+    s.runtime.settings.push(...names.map(name => ({ name, ...fact("4") })));
+  });
+  assert.equal(assess(settings(["threads", "batch"]), settings(["batch", "threads"]), "exact").suitability, "ranking");
 });
 
 test("a different model is unsuitable unless that is the question", () => {
@@ -628,18 +739,11 @@ test("asking what one machine does holds that machine fixed", () => {
   assert.equal(asked.suitability, "qualified");
   assert.match(asked.differences.join(" "), /Model: /);
 
-  const otherMachine = { ...otherModel, hardware: { ...withServing().hardware, display: "Another box" } };
+  const otherMachine = structuredClone(otherModel);
+  otherMachine.serving.host.cpu.value = otherMachine.hardware.cpu = "Another CPU";
   const refused = assess(withServing(), otherMachine, "workload");
   assert.equal(refused.suitability, "unsuitable");
-  assert.ok(refused.blockers.includes("Different serving hardware"));
-  assert.match(refused.reasons.join(" "), /question about one computer/);
-
-  // The same differing hardware is only reported under every other question,
-  // which is what it has always been.
-  for (const question of ["exact", "hardware", "runtime"]) {
-    const assessment = assess(withServing(), { ...withServing(), hardware: { ...withServing().hardware, display: "Another box" } }, question);
-    assert.equal(assessment.suitability, "ranking", question);
-  }
+  assert.ok(refused.blockers.includes("Different serving CPU"));
 });
 
 test("comparing workloads on one machine does not rank the models against each other", () => {
@@ -668,7 +772,7 @@ test("a different context window is a different measurement, not a faster one", 
   assert.equal(assess(withServing(), wider, "workload").suitability, "qualified");
 });
 
-test("two runs that never recorded a context length agree about silence", () => {
+test("two missing context lengths cannot establish a repeat or a workload ranking", () => {
   const document = bridgedFixture();
   document.environment.relationship = "same-host";
   document.environment.runner.kind = "native";
@@ -676,7 +780,8 @@ test("two runs that never recorded a context length agree about silence", () => 
   document.hardware.gpus = [{ vendor: "amd", model: "AMD Radeon RX 9070", memory_gb: 16, count: 1 }];
   document.environment.serving.runtime.settings = [];
   const silent = readResultRecord("no context", document);
-  assert.equal(assess(silent, silent, "exact").suitability, "ranking");
+  assert.equal(assess(silent, silent, "exact").suitability, "unsuitable");
+  assert.equal(ranked(silent, silent), false);
 });
 
 test("a split placement is a difference when the question is about hardware", () => {
@@ -690,9 +795,9 @@ test("a split placement is a difference when the question is about hardware", ()
   const split = readResultRecord("split", document);
   assert.equal(assess(withServing(), split, "exact").suitability, "unsuitable");
   assert.ok(assess(withServing(), split, "exact").blockers.includes("Different weight placement"));
-  // Two machines place the weights differently; that is the point of asking.
-  assert.equal(assess(withServing(), split, "hardware").suitability, "qualified");
-  assert.equal(assess(withServing(), split, "runtime").suitability, "qualified");
+  // A split alone establishes neither a hardware change nor a build change.
+  assert.equal(assess(withServing(), split, "hardware").suitability, "unsuitable");
+  assert.equal(assess(withServing(), split, "runtime").suitability, "unsuitable");
   assert.equal(assess(withServing(), split, "model").suitability, "unsuitable");
 });
 
@@ -722,15 +827,21 @@ test("information nobody recorded is stated rather than assumed away", () => {
   assert.match(assessment.missing.join(" "), /not recorded on/);
 });
 
-test("two runs that both omit the same thing agree rather than differ", () => {
-  assert.deepEqual(assess(record(), record(), "exact").blockers, []);
-  assert.deepEqual(assess(record(), record(), "exact").missing, []);
+test("missing host facts are visible, including when both sides lack them", () => {
+  for (const key of ["cpu", "ram_gb"]) {
+    const gap = variant((r, s) => { s.host[key] = fact(null); });
+    for (const q of ["exact", "workload", "runtime"]) {
+      assert.equal(assess(gap, gap, q).suitability, "unsuitable");
+      assert.ok(assess(gap, bridged(), q).missing.length > 0);
+    }
+  }
+  assert.match(assess(record(), record(), "exact").missing.join(" "), /Tokenizer revision/);
 });
 
-test("quantization is the exception: both omitting it still blocks a ranking", () => {
-  const unknown = { ...record(), quantization: null };
+test("both omitting quantization blocks a repeat", () => {
+  const unknown = { ...withServing(), quantization: null };
   const assessment = assess(unknown, unknown, "exact");
-  assert.equal(assessment.suitability, "qualified");
+  assert.equal(assessment.suitability, "unsuitable");
   assert.deepEqual(assessment.blockers, ["Quantization not recorded"]);
   assert.match(assessment.missing.join(" "), /not recorded on either run/);
 });
@@ -743,10 +854,10 @@ test("a proposed model can be looked at but never ranked", () => {
   assert.equal(assess(withServing(), proposed, "model").suitability, "qualified");
 });
 
-test("ranking eligibility is exactly what it was, expressed through one rule", () => {
+test("ranking eligibility follows the setups question", () => {
   assert.deepEqual(incompatibilities(withServing(), withServing()), []);
   const other = { ...withServing(), model: "Other/Model" };
-  assert.deepEqual(incompatibilities(withServing(), other), assess(withServing(), other, "exact").blockers);
+  assert.deepEqual(incompatibilities(withServing(), other), assess(withServing(), other, "setups").blockers);
   assert.deepEqual(eligibleLeaderboard(
     [{ key: "p", origin: "registry", result: other }], withServing(), "registry"), []);
 });
@@ -810,27 +921,22 @@ test("the uncatalogued example renders its eligibility and never joins a ranking
     .includes("Different context length"));
 });
 
-test("an example pair that differs only in hardware stays directly comparable", () => {
-  // Every question but one: the hardware is free to differ and is merely
-  // reported. "What does this machine do across workloads" is the exception,
-  // because two machines are not one machine.
-  for (const question of Object.keys(comparisonQuestions)) {
-    if (question === "workload") continue;
-    assert.equal(verdict("example-cpu-b", question), "ranking", question);
-  }
+test("the example hardware comparison qualifies for the leaderboard but is not a repeat", () => {
+  assert.equal(verdict("example-cpu-b", "setups"), "ranking");
+  assert.equal(verdict("example-cpu-b", "exact"), "unsuitable");
+  assert.equal(verdict("example-cpu-b", "hardware"), "qualified");
+  assert.equal(verdict("example-cpu-b", "runtime"), "unsuitable");
   assert.equal(verdict("example-cpu-b", "workload"), "unsuitable");
   const assessment = assess(example("example-reference"), example("example-cpu-b"), "hardware");
   assert.deepEqual(assessment.blockers, []);
-  assert.ok(assessment.differences.some((text) => text.startsWith("Serving hardware:")));
+  assert.ok(assessment.differences.some(text => text.startsWith("Serving CPU:")));
 });
 
 test("a confounded example is comparable only where the question allows it", () => {
-  // The weights are split across CPU and GPU and the engine is a different
-  // one. A question about hardware or runtime expects that; "the same setup
-  // again" does not.
+  // The hardware, runtime and placement all changed.
   assert.equal(verdict("example-runtime-b", "exact"), "unsuitable");
   assert.equal(verdict("example-runtime-b", "hardware"), "qualified");
-  assert.equal(verdict("example-runtime-b", "runtime"), "qualified");
+  assert.equal(verdict("example-runtime-b", "runtime"), "unsuitable");
   const strict = assess(example("example-reference"), example("example-runtime-b"), "exact");
   assert.ok(strict.blockers.includes("Different weight placement"));
   assert.ok(strict.reasons.some((text) => text.includes("Weight placement differs")));

@@ -72,7 +72,9 @@ class WeightsIdentityFlowTests(ModelsFolderFixture):
         target = self.controller._directory(job_id)
         shutil.move(str(source), str(target))
         run = target / "run-fixture-1234"
-        job.update(id=job_id, run_path=str(run))
+        # Keep the tokenizer commit fixed across the three synthetic runs.
+        job.update(id=job_id, run_path=str(run),
+                   tokenizer_check={"source": "Qwen/Qwen3-4B", "revision": "a" * 40})
         with self.controller.lock:
             self.controller.jobs[job_id] = job
             self.controller._save(job)
