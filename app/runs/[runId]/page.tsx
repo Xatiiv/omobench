@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { SiteHeader } from "@/components/product/site-header";
 import { Badge } from "@/components/ui/badge";
-import { comparisonHref } from "@/app/lib/comparison";
+import { comparisonHref, runtimeLabel } from "@/app/lib/comparison";
 import { summarize } from "@/app/lib/evidence";
 import { demoResults, type DemoResult } from "@/app/data/demo-results";
 import {
@@ -53,7 +53,7 @@ function LocalRunDetails({ result }: Readonly<{ result: RegistryResult }>) {
   const reproducibilityFields = [
     [result.modelSource ? "Model revision (of weights source)" : "Model revision", result.modelRevision],
     ...(result.modelSource ? [["Weights source", result.modelSource]] : []),
-    ["Runtime", `${result.framework} ${result.frameworkVersion}`],
+    ["Runtime", runtimeLabel(result)],
     ["Runtime arguments", result.runtimeArguments.length ? result.runtimeArguments.join(" ") : "None recorded"],
     ["GuideLLM", result.runnerVersion],
     ["CPU / RAM", `${result.hardware.cpu} · ${formatMetric(result.hardware.ramGb, " GB")}`],
@@ -84,13 +84,17 @@ function LocalRunDetails({ result }: Readonly<{ result: RegistryResult }>) {
         </p>
       </section>
 
+      {result.engineBuildIssue && <p className="mt-5 rounded-lg border border-amber-300/40 p-4 text-sm text-amber-100">
+        <strong>Engine build unclear.</strong> {result.engineBuildIssue} The original values are in the evidence below.
+        Use this result for whole-system measurements only.
+      </p>}
       <Link className="product-button mt-6" href={comparisonHref(result.id)}>Compare this setup ↗</Link>
 
       <section className="grid gap-4 py-10 sm:grid-cols-2 lg:grid-cols-6">
         {[
           ["Execution device", result.executionDevice.toUpperCase()],
           ["Profile", result.profile],
-          ["Framework", `${result.framework} ${result.frameworkVersion}`],
+          ["Runtime", runtimeLabel(result)],
           ["Quantization", result.quantization ?? "Unspecified"],
           ["Transport", result.transport.kind === "windows-wsl-stdio-bridge" ? "Windows–WSL bridge" : "Direct"],
           ["Run started", formatStartedAt(result.startedAt)],

@@ -1188,6 +1188,27 @@ class ServingMetadataValidationTests(RegistryFixture):
         self.assertEqual(exit_code, 0, stderr)
         self.assertIn("Validated 1", stdout)
 
+    def test_app_label_in_both_fields_is_rejected_only_for_new_bundles(self) -> None:
+        template = bridged_template()
+        label = "LM Studio 0.4.28 (build 2)"
+        template["environment"]["serving"]["runtime"]["engine"]["version"] = label
+        template["runtime"]["version"] = label
+        self.write(template)
+        self.assertEqual(self.run_main()[0], 0)
+        path = "results/qwen3-4b/2026-08-30-run-fixture-1234/result.json"
+        for flag, historical, expected in (("--runtime-since", {path}, 0),
+                                          ("--runtime-since", set(), 1),
+                                          ("--new-since", set(), 1)):
+            with self.subTest(flag=flag, historical=historical):
+                stderr = io.StringIO()
+                with patch.object(validate_results, "published_at", return_value=historical), redirect_stderr(stderr):
+                    code = validate_results.main([flag, "BASE"])
+                self.assertEqual(code, expected, stderr.getvalue())
+                if expected:
+                    self.assertIn("LM Studio application label", stderr.getvalue())
+                if flag == "--runtime-since":
+                    self.assertNotIn("model.weights", stderr.getvalue())
+
     def test_an_application_version_cannot_stand_in_for_the_engine_build(self) -> None:
         template = bridged_template()
         template["runtime"]["version"] = "0.3.31"  # the LM Studio release

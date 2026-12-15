@@ -308,9 +308,19 @@ class ApplicationAndEngineTests(PackagingFixture):
         code, _ = self.package(
             run, provenance=self.declaration(fixtures.bridged_declaration()),
             framework_version="0.3.31")
-        self.assertEqual(code, 0)  # packaging builds it; the registry refuses it
-        self.assertTrue(any("inference engine's build" in message
-                            for message in self.validate(run)))
+        self.assertEqual(code, 2)
+        self.assertFalse((run / "result.json").exists())
+
+    def test_application_label_in_both_build_fields_fails_before_writing(self) -> None:
+        run = fixtures.bridged_run(self.root)
+        declaration = fixtures.bridged_declaration()
+        for build in ("LM Studio 0.4.28 (build 2)", "lmstudio v0.4.28", "0.3.31"):
+            with self.subTest(build=build):
+                declaration["serving"]["runtime"]["engine"]["version"] = build
+                code, result = self.package(run, provenance=self.declaration(declaration),
+                                            framework_version=build)
+                self.assertEqual(code, 2)
+                self.assertIsNone(result)
 
     def test_serving_settings_that_change_the_measurement_are_recorded(self) -> None:
         run = fixtures.bridged_run(self.root)

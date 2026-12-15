@@ -3,6 +3,10 @@
 New to OmoBench? The [user guide](user-guide.md) covers installation and the
 whole first run. This page is the installer reference.
 
+The public Windows download is **0.1.3**. Follow the
+[0.1.3 identification steps](user-guide.md#public-windows-013) when packaging.
+The 0.1.4 draft and 0.1.5 test build are separate from the public download.
+
 This is the download-and-run path: you get an installer, open it, answer a
 couple of questions, and end up at the OmoBench benchmark panel, with no
 repository to clone and no Python paths to find.
@@ -20,9 +24,9 @@ Everything else, finding or fetching OmoBench, creating an isolated
 environment, installing the pinned runner, checking it works, it does itself.
 
 If you already work in a checkout and prefer the terminal, nothing here
-replaces that, see [the setup guide](quickstart.md). The installer only
-automates *finding and preparing* an environment; the benchmark engine,
-profiles, CLI and submission flow are the same either way.
+replaces that, see [the setup guide](quickstart.md). Check the selected checkout in **Setup**.
+A development checkout can have different panel and packaging behaviour
+from the installer’s bundled revision.
 
 ## What you need
 
@@ -261,10 +265,28 @@ It deliberately keeps:
 - any checkout and Python environment you had before.
 
 There is no option to delete your evidence. It is the output of work you did,
-and removing a Windows launcher is not a reason to destroy it. An
-OmoBench-managed environment, if one was prepared for you, stays too; delete
-`%LOCALAPPDATA%\OmoBench\source` and `~/.local/share/omobench` by hand if you
-want it gone.
+and removing a Windows launcher is not a reason to destroy it. The
+managed environment stays too. Keep the old source directory while it holds
+runs you need.
+
+### Recover missing runs
+
+Only a recognised upgrade offers to copy previous runs. A fresh preparation
+can finish without this option. Even after copying, check each job if the
+destination already contained a `ui` directory.
+
+1. Note the active checkout in companion **Setup**. Stop the panel and close
+   the companion. Check free space on the Windows drive and inside WSL.
+2. Back up both checkouts' `.omobench-runs` folders and
+   `%APPDATA%\OmoBench\companion.config`. Keep the originals.
+3. In the old `%LOCALAPPDATA%\OmoBench\source\<revision>\.omobench-runs\ui`,
+   check `job.json` and the run ID inside the relevant `job-*` folder.
+4. Copy that **whole job folder** into the active checkout's
+   `.omobench-runs\ui` only if the destination job is absent. Skip collisions.
+   Leave settings and other jobs in place. Compare file lists and SHA-256
+   hashes against the originals before reopening the panel.
+5. Reopen the panel and confirm the run ID and measurements. A previously
+   submitted job stays locked. Recovery does not enable repackaging.
 
 ## Where things live
 
@@ -276,7 +298,8 @@ want it gone.
 | Protocol registration | `HKCU\Software\Classes\omobench` |
 | Companion settings | `%APPDATA%\OmoBench\companion.config` |
 | Managed source (if prepared) | `%LOCALAPPDATA%\OmoBench\source\<revision>` |
-| Managed Linux environment (if prepared) | `~/.local/share/omobench/managed-env` inside WSL |
+| Fresh preparation in WSL | `~/.local/share/omobench/managed-env` |
+| Managed upgrade in WSL | `~/.local/share/omobench/env/<revision>` |
 | Your benchmark evidence | in your checkout's `.omobench-runs/`, untouched |
 
 Everything is per-user. Nothing is written to `Program Files`, to `HKEY_LOCAL_MACHINE`,
@@ -294,8 +317,7 @@ manual run on `main`. An ordinary pull request build can never publish.
 
 The installer and the companion inside it are always built from one revision,
 and CI fails the build if the stamped revision does not match the commit being
-built. That revision is what the managed environment fetches, so the installer,
-the companion and the source all agree.
+built. A managed installation unpacks that pinned revision from the installer.
 
 ## Submitting from the installed panel
 

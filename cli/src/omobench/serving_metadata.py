@@ -22,6 +22,7 @@ inference touched it; `role` is a separate claim and defaults to unknown.
 from __future__ import annotations
 
 import math
+import re
 from typing import Any
 
 METADATA_VERSION = "serving-environment-v1"
@@ -36,6 +37,42 @@ TRANSPORT_KINDS = ("direct", "windows-wsl-stdio-bridge")
 MAX_ACCELERATORS = 16
 MAX_SETTINGS = 32
 MAX_TEXT = 200
+
+
+def engine_build_issue(version: str | None, serving: dict | None) -> str | None:
+    """Assess a declaration without inferring the build from an app release.
+
+    The website mirrors this check in result-record.ts. Keep historic evidence
+    readable and apply the rejection only when creating or submitting a bundle.
+    """
+    def text(value: Any) -> str:
+        return value.strip() if isinstance(value, str) else ""
+
+    def fields(value: Any) -> dict:
+        return value if isinstance(value, dict) else {}
+
+    runtime = fields(fields(serving).get("runtime"))
+    engine = fields(runtime.get("engine"))
+    application = fields(runtime.get("application"))
+    name = text(engine.get("name"))
+    build = text(engine.get("version"))
+    host = text(application.get("name"))
+    release = text(application.get("version"))
+    version = text(version)
+    lm = re.compile(r"^lm[ _-]*studio(?=$|[^a-z]|v\d)", re.I)
+    if lm.match(name):
+        return "LM Studio is the hosting application. Enter the inference engine name, such as llama.cpp or MLX."
+    if lm.match(version) or lm.match(build):
+        return "The engine build contains an LM Studio application label."
+    if lm.match(host) and release and release in (version, build):
+        return "The engine build repeats the LM Studio application version."
+    if version and build and version != build:
+        return "The engine build disagrees with runtime.version."
+    return None
+
+
+ENGINE_BUILD_HELP = ("Enter the inference engine build reported for this run. Put the LM Studio "
+                     "release in Application version. If the build is unknown, keep the run local.")
 
 
 class ServingMetadataError(ValueError):

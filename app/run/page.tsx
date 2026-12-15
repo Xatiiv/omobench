@@ -14,8 +14,8 @@ export const metadata: Metadata = {
 const steps: Array<[string, string, string]> = [
   ["01", "Connect your model server", "Start LM Studio or another OpenAI-compatible server and load a model. OmoBench lists what it serves and finds the matching tokenizer."],
   ["02", "Confirm the serving hardware", "Read the CPU, memory and graphics cards, and say where the model runs: GPU, CPU, or split between them."],
-  ["03", "Run the standard test", "A fixed chat workload, the same one everybody runs, so results compare. Watch throughput and latency as it happens."],
-  ["04", "Review, keep or publish", "Results stay on your computer. Publishing is optional: you review every file before a pull request is opened."],
+  ["03", "Run the standard test", "Watch throughput and latency on a fixed chat workload. Comparisons also depend on the model, hardware and runtime."],
+  ["04", "Review, keep or publish", "Record the engine build separately from the app version. Keep your result local or inspect every file before uploading."],
 ];
 
 export default function RunPage() {
@@ -53,6 +53,11 @@ export default function RunPage() {
           {windowsRelease ? <>
             <a className="product-button secondary-button" href={windowsRelease.downloadUrl}>Download for Windows <span aria-hidden="true">↓</span></a>
             <p className="launch-note">Version {windowsRelease.version} · Windows 10 (2004+) / Windows 11 · per-user installation</p>
+            {windowsRelease.version === "0.1.3" && <p className="text-sm leading-6 text-slate-300">
+              <strong>Using 0.1.3?</strong> Save Model folder in Connect. Identify the file and package in the same session.
+              After a reload, identify it again. For Show files, use a WSL path such as <code>/mnt/d/models</code>.
+              {" "}<a className="text-brand-300 underline" href={userGuideSection("public-windows-013")}>See the 0.1.3 steps ↗</a>
+            </p>}
             <details><summary>Publisher and download verification</summary>
               <p>{windowsRelease.signed ? "This build is code-signed." : "This build is unsigned. Windows will warn about an unknown publisher."}</p>
               <p>In PowerShell, run <code>Get-FileHash .\OmoBenchSetup.exe -Algorithm SHA256</code> and compare the result with:</p>

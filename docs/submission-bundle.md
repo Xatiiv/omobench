@@ -86,23 +86,11 @@ Schema 1.2 records how it was established in `model.weights.provenance`:
 `contributor-selected` (files chosen and hashed after the run) or
 `contributor-declared` (a repository commit stated, not hashed here).
 
-For a new submission, a revision that is a local path (a drive letter, a UNC
+Under the full new-submission checks, a revision that is a local path (a drive letter, a UNC
 share, an absolute or relative POSIX path, `~`), any URL including `file://`,
 or a bare string with no `model.weights` is refused: nothing reads meaning into
 a value's length or shape. A schema 1.0 bundle cannot carry `model.weights`, so
 it cannot be a new submission; package with `--provenance`.
-
-Which bundles are new is decided from git, not from the bundle:
-`python tools/validate_results.py --new-since <base>` treats any `result.json`
-not present at `<base>` as new. CI passes the pull request's base once the
-Windows installer that keeps typed identities (0.1.4) is published, so that
-nobody is directed to an installer that cannot meet the rule while it is
-enforced; until then CI checks every bundle under its original rules, and the
-panel already checks the bundle it prepares as a new submission. Bundles already published keep
-the validation they were accepted under; some record a folder path as their
-revision, and the website shows them without claiming their weights match
-anything. Without `--new-since`, every bundle is checked under its original
-rules. The panel checks the bundle it prepares as a new submission.
 
 `model.id` always stays the canonical catalog identity used for eligibility
 and comparison, regardless of where the weights actually came from. The
@@ -145,6 +133,26 @@ Never commit API keys, access tokens, private hostnames, serial numbers, user
 prompts, model weights, or credentials. Inspect evidence before final packaging
 and hashing; do not modify published bundles to conceal a problem. Automatic
 endpoint redaction is not a substitute for reviewing all files and startup arguments.
+
+
+### Runtime and submission checks
+
+For LM Studio use `runtime.framework = lmstudio`. Record the inference engine
+and its exact build in `environment.serving.runtime.engine`. Its version
+must agree with `runtime.version`. Record the hosting application and its
+release in `environment.serving.runtime.application`. An LM Studio label
+in place of the engine or its build, or repeating the app version as the
+engine build, makes that declaration ambiguous.
+
+The validator identifies a new bundle by a `result.json` absent at the base
+commit. Existing bundles retain their original validation rules.
+
+- Pull request CI uses `python tools/validate_results.py --runtime-since <base>`
+  to check new engine declarations independently of the weights rollout.
+- `--new-since <base>` checks both runtime and typed weights on new results.
+  The current source panel checks both before submission. Enforcing typed
+  weights in registry CI is deferred while 0.1.3 is the public installer.
+- With neither option, the validator runs the historical checks on all files.
 
 ## Create the local normalized summary
 

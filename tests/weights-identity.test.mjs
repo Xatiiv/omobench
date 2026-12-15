@@ -29,7 +29,8 @@ const hex = character => character.repeat(64);
 function fixture(label, change) {
   const document = structuredClone(raw["run-cc80dd597abb"]);
   document.run_id = `run-fixture-${label}`;
-  // Hold tokenizer bytes fixed while varying only the weights.
+  // Hold the build and tokenizer bytes fixed while varying only the weights.
+  document.runtime.version = document.environment.serving.runtime.engine.version = "b10621";
   document.schema_version = "1.2";
   document.model.tokenizer.loaded = "loaded-before-run";
   document.model.tokenizer.revision = "a".repeat(40);

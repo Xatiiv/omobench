@@ -109,6 +109,8 @@ export type ResultRecord = {
   executionDevice: ExecutionDevice;
   framework: string;
   frameworkVersion: string;
+  // Derived on import, never accepted from or written back to the evidence.
+  engineBuildIssue?: string;
   hardware: {
     cpu: string;
     driverVersion: string | null;
@@ -724,6 +726,28 @@ export function readResultRecord(sourcePath: string, value: unknown): ResultReco
   if (record.catalogStatus === "uncatalogued" && !record.eligibility) {
     throw new Error("An uncatalogued result has to carry the eligibility facts a reviewer reads.");
   }
+  const issue = engineBuildIssue(record);
+  if (issue) record.engineBuildIssue = issue;
   return record;
+}
+
+// Mirror serving_metadata.engine_build_issue. Keep the original values so
+// historical results remain inspectable, including conflicting declarations.
+function engineBuildIssue(record: ResultRecord): string | undefined {
+  const engine = record.serving?.engine;
+  const app = record.serving?.application;
+  const version = record.frameworkVersion.trim();
+  const build = engine?.version?.trim();
+  const lm = /^lm[ _-]*studio(?=$|[^a-z]|v\d)/i;
+  if (lm.test(engine?.name.trim() ?? "")) {
+    return "LM Studio is the hosting application. Enter the inference engine name, such as llama.cpp or MLX.";
+  }
+  if (lm.test(version) || lm.test(build ?? "")) {
+    return "The engine build contains an LM Studio application label.";
+  }
+  if (app && lm.test(app.name.trim()) && [version, build].includes(app.version.trim())) {
+    return "The engine build repeats the LM Studio application version.";
+  }
+  if (build && version !== build) return "The engine build disagrees with runtime.version.";
 }
 

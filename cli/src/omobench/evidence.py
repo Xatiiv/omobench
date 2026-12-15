@@ -27,6 +27,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from .serving_metadata import engine_build_issue
+
 NOT_RECORDED = "Not recorded"
 
 # How each schema provenance value reads to somebody who has not read the
@@ -309,6 +311,9 @@ def _runtime(result: dict[str, Any], environment: dict[str, Any] | None) -> dict
     engine = serving_runtime.get("engine") or {}
     application = serving_runtime.get("application")
     rows = [_row("Framework", runtime.get("framework"), provenance="contributor-declared")]
+    issue = engine_build_issue(runtime.get("version"), (environment or {}).get("serving"))
+    if issue:
+        rows.append(_row("Engine build", "Unclear", note=issue + " Original declarations follow."))
     if environment is None:
         rows.append(_row("Serving runtime build", runtime.get("version"),
                          provenance="contributor-declared",
@@ -319,10 +324,11 @@ def _runtime(result: dict[str, Any], environment: dict[str, Any] | None) -> dict
                          note="Schema 1.0 did not record this separately."))
     else:
         rows.append(_row(
-            "Inference engine", f"{engine.get('name')} {engine.get('version') or ''}".strip()
+            "Declared engine and version" if issue else "Inference engine",
+            f"{engine.get('name')} {engine.get('version') or ''}".strip()
             if engine.get("name") else None,
             provenance=engine.get("provenance"),
-            note="What executed the weights."))
+            note="Original entry. The engine build is unconfirmed." if issue else "What executed the weights."))
         rows.append(_row(
             "Hosting application",
             f"{application['name']} {application['version']}" if application else None,

@@ -1,11 +1,25 @@
 # OmoBench user guide
 
 This guide takes you from installing OmoBench to your first benchmark result,
-and then to comparing and, if you choose, publishing it. It describes the
-current OmoBench panel and uses its exact button labels.
+and then to comparing and, if you choose, publishing it. Check your installed version before following the
+file identification and packaging steps.
 
 The main example is **Windows with LM Studio**, because that is the most common
 first setup. Linux, macOS and other model servers are covered where they differ.
+
+## Which version am I using?
+
+Check the installer version and the checkout in the companion's **Setup**.
+If the companion uses your own checkout, that code controls the panel.
+
+| Version | What to expect |
+| --- | --- |
+| **0.1.3, public Windows download** | Save the folder in Connect. Identify and package in one session. A reload loses the file selection. See [the 0.1.3 steps](#public-windows-013). |
+| **0.1.4 draft and 0.1.5 test build** | Both folder fields accept Windows drive paths under WSL. The panel saves the fingerprint with the job and checks the file again at packaging. These builds are for testing. |
+| **Current source checkout** | Includes the saved fingerprint and separate guidance for the engine build and application version. Older installers can accept an incorrect engine label. |
+
+Before sharing, inspect every file. **0.1.3 and the 0.1.4 draft** can leave a
+Windows account name in a wrapped runner log. See [what becomes public](#j-model-eligibility-and-licences).
 
 **Contents**
 
@@ -121,12 +135,11 @@ whether the panel started; check the companion window.
 Download and run the newer `OmoBenchSetup.exe` from the same page. If the
 companion is open, the installer offers to close it first.
 
-If the installer prepared your environment, it offers **Upgrade to
-\<revision\>** or **Keep current**. Upgrading builds the new version beside the
-old one and switches over only when the new one passes its check. Your earlier
-runs stay in the old folder. When the upgrade finishes, choose **Copy *N*
-previous run(s)** to see them in the new panel. Nothing is copied unless you
-ask, and nothing is deleted.
+On a recognised managed upgrade, choose **Upgrade to \<revision\>** or
+**Keep current**. After a successful upgrade, use **Copy *N* previous run(s)**
+if offered. Check the history in the new panel before removing anything.
+A fresh setup or a retry after a failure can finish without a copy prompt.
+If jobs are missing, [recover them from the previous checkout](windows-installer.md#recover-missing-runs).
 
 If you pointed the companion at your own checkout, the installer leaves it
 alone; update that checkout yourself.
@@ -559,7 +572,24 @@ revision of a file you downloaded earlier. The repository may have changed
 since, so that would be a claim nobody checked. When you are unsure, use the
 file fingerprint.
 
+### Public Windows 0.1.3
+
+1. In Connect, set **Model folder** to your models directory, for example
+   `D:\OmoBench\lmstudio-models`, and press **Save folder** before the run.
+2. In Review, leave **Immutable model revision** empty and press **Identify
+   model file**. This button reads the folder saved in Connect. The separate
+   **Folder containing the model file** is for **Show files**. For that manual
+   list, enter the exact model directory as WSL sees it, for example
+   `/mnt/d/OmoBench/lmstudio-models/Qwen/Qwen2.5-Coder-14B-Instruct-GGUF`.
+3. Check that the file matches what you ran and **Package & validate** in
+   the same session. If you reload, switch runs or reopen the panel, identify
+   again. A value in the revision box alone does not establish a fingerprint.
+   Continue with [section H](#h-review-package-and-publish).
+
 ### The model folder
+
+**Source, 0.1.4 draft and 0.1.5 test build.** For the public download,
+follow [Public Windows 0.1.3](#public-windows-013) instead.
 
 Under **Model folder** in the Connect section, enter the folder your server
 loads model files from and press **Save folder**. For LM Studio, this is the
@@ -593,7 +623,8 @@ shows. You only need to enter the folder once, in either place.
 
 ### Identify model file
 
-After the run, in **Review & share**, press **Identify model file**. OmoBench
+**Source, 0.1.4 draft and 0.1.5 test build.** After the run, in
+**Review & share**, press **Identify model file**. OmoBench
 calculates a fingerprint of the model file. For a model split across several
 files ("sharded" GGUF files, named like `…-00001-of-00002.gguf`), it
 fingerprints every part and combines them into one `sha256-manifest:`
@@ -628,17 +659,18 @@ weights' identity.
 
 ### What the registry accepts as a weights revision
 
-A new result needs a **typed** identity: either the file fingerprint from
-**Identify model file**, or, for weights taken unchanged from a repository, the
-repository's address and its commit. A bare string is not read by its length or
-shape, so typing a 64-character hash into the revision field is not enough on
-its own. A folder path (`D:\…`, `\server\…`, `/home/…`, `./…`), a `file://`
-address, and moving labels (`main`, `master`, `HEAD`, `latest`) are refused
-before packaging. A run without a typed identity can still be packaged,
-reviewed and downloaded; it just cannot be submitted until you identify the
-model file and package again. You never need to re-run the benchmark for this.
+The current source panel requires a file fingerprint or a repository plus its
+immutable commit for submission. A folder path, URL, mutable label like
+`main` or unexplained hash cannot establish the weights. The public 0.1.3
+panel has fewer checks. Use **Identify model file** even if a value is already
+shown. See the [registry rules](submission-bundle.md) for the CI rollout.
 
-Results published before this rule keep the meaning they were accepted with.
+For an unsubmitted job, identify the original unchanged file and package
+again. If the original bytes are unavailable or uncertain, make a fresh run.
+Once submission starts the bundle is locked. Keep that evidence intact and
+start a new run to record different evidence.
+
+Earlier results retain their original declarations.
 Some of them record a folder path as their revision; the website shows them,
 but cannot say they used the same weights as anything else, and says so when
 you compare them.
@@ -675,13 +707,23 @@ After a completed run, **05 Review & share** shows the result at a glance.
    offers matches from the curated list. If the model is not on that list, a
    **Your own model** section asks for its licence, licence URL, weights
    source and weights revision. See [section J](#j-model-eligibility-and-licences).
-3. Fill in anything listed under **Still needed**. Record the server settings
+3. Check the engine and application separately, even after detection.
+   For LM Studio, use `lmstudio` for the framework and **LM Studio** for
+   **Serving application**. Its About screen gives **Application version**.
+   Enter the actual **Inference engine** (for example `llama.cpp`) and its
+   exact build in **Exact framework version** (0.1.3) or **Inference engine
+   build** (current source). [`lms runtime ls`](https://lmstudio.ai/docs/cli/runtime/runtime)
+   lists installed runtimes. Confirm the one used for this model from the
+   runtime information or logs for that run. If uncertain, keep the result
+   local. Never substitute the app release or guess from the newest entry.
+
+   Fill in anything listed under **Still needed**. Record the server settings
    you used, such as the context length and how many layers were on the GPU,
    in the fields provided. Do not include passwords or API keys.
 4. Press **Identify model file** (see [section G](#g-model-file-identity)).
 5. **Check publication requirements** lists anything still missing.
-6. Press **Package & validate**. OmoBench builds the bundle and checks it with
-   the same validator the public registry uses.
+6. Press **Package & validate**. The installed validator checks the bundle
+   locally. The registry can apply newer checks when you submit.
 
 A run that did not meet the profile's thresholds, for example because a request
 failed, can be packaged and kept, but the registry will not accept it.
@@ -828,7 +870,8 @@ wrong. → Under **Model folder**, enter the folder LM Studio uses (see its **My
 Models** tab) and press **Save folder**. A Windows drive path such as
 `D:\OmoBench\lmstudio-models` or a Linux path such as
 `/mnt/d/OmoBench/lmstudio-models` works; see [The model folder](#the-model-folder)
-for what is refused and why.
+for what is refused and why. On 0.1.3, entering a folder in Review alone
+does not configure **Identify model file**. [Save it in Connect](#public-windows-013).
 
 **Hardware shows "Not recorded" or "VRAM not reported"**
 → The driver did not report it, or the run was not bridged so Windows could not

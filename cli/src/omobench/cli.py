@@ -26,7 +26,7 @@ from typing import Any
 from urllib.parse import urlsplit
 from uuid import uuid4
 
-from . import __version__, model_identity, model_proposal, profile_paths, result_provenance
+from . import __version__, model_identity, model_proposal, profile_paths, result_provenance, serving_metadata
 
 
 GUIDELLM_VERSION = "0.7.3"
@@ -2713,6 +2713,9 @@ def package_local_run(args: argparse.Namespace) -> int:
             ],
             "endpoint_type": "openai-compatible",
         }
+        problem = serving_metadata.engine_build_issue(runtime["version"], (declaration or {}).get("serving"))
+        if problem:
+            raise ValueError(f"{problem} {serving_metadata.ENGINE_BUILD_HELP}")
         if args.server_description is not None:
             runtime["server_description"] = required_text(args.server_description, "Server description")
         benchmark = {

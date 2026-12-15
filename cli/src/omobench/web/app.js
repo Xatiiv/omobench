@@ -1652,7 +1652,7 @@ function servingDeclaration(data) {
     const detail = $("serving-placement-detail").value.trim();
     if (detail) serving.placement.detail = detail;
   }
-  if ($("serving-application").value.trim()) {
+  if ($("serving-application").value.trim() || $("serving-application-version").value.trim()) {
     serving.runtime.application = {name: $("serving-application").value.trim(),
                                    version: $("serving-application-version").value.trim()};
   }
@@ -1982,6 +1982,10 @@ $("package-form").addEventListener("submit", (event) => {
    try {
     packageStatus("Checking what packaging needs…");
     const data = withProvenance(Object.fromEntries(new FormData(event.target)));
+    const application = data.serving.runtime.application;
+    if (application && (!application.name || !application.version)) {
+      throw new Error("Enter both Serving application and Application version, or leave both blank for a standalone engine.");
+    }
     data.runtime_args = data.runtime_args.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
     const currentJob = jobs.find((job) => job.id === selected);
     data.gpu_memory_gb = data.gpu_memory_gb && currentJob?.execution_device !== "cpu" ? Number(data.gpu_memory_gb) : null;

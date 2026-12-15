@@ -29,6 +29,13 @@ It is useful if you want to know:
 4. Review the result. Save it locally, or package it and open a pull request
    to publish it.
 
+**Public Windows installer 0.1.3.** Save **Model folder** in Connect.
+Use **Identify model file** and **Package & validate** in the same open panel.
+After a reload, identify the file again. In **Exact framework version**, enter
+the inference engine build. LM Studio's release goes in **Application version**.
+See [how the versions differ](docs/user-guide.md#which-version-am-i-using)
+before following instructions for a source checkout.
+
 The **[user guide](docs/user-guide.md)** walks through every step, including
 the tokenizer, hardware, comparing results and publishing.
 
