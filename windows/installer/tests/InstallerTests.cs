@@ -1828,6 +1828,8 @@ namespace OmoBench.Installer.Tests
                         + unpackedFiles.Length + " files", unpackedFiles.Length > 20);
                     Check("including the results validator",
                         File.Exists(Path.Combine(realUnpacked, @"tools\validate_results.py")));
+                    Check("including the profile-path redactor used by capture, upload and validation",
+                        File.Exists(Path.Combine(realUnpacked, @"cli\src\omobench\profile_paths.py")));
                     Check("and the panel's web assets",
                         File.Exists(Path.Combine(realUnpacked, @"cli\src\omobench\web\index.html")));
                     foreach (KeyValuePair<string, byte[]> legal in LicenseFiles.ReadAll())
