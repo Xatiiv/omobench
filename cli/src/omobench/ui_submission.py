@@ -14,6 +14,7 @@ import zipfile
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
+from . import profile_paths
 from .ui import UIError
 
 
@@ -115,7 +116,9 @@ INTERRUPTION_MARKER = ": interruption: "
 # re-running anything (Identify model file, then package again), and no reason
 # to stop somebody reviewing or downloading their own evidence.
 NEW_SUBMISSION_MARKER = ": new submission: "
-DIAGNOSABLE_MARKERS = (ACCEPTANCE_MARKER, INTERRUPTION_MARKER, NEW_SUBMISSION_MARKER)
+# A path can block upload without denying access to the private evidence.
+PRIVACY_MARKER = ": privacy: "
+DIAGNOSABLE_MARKERS = (ACCEPTANCE_MARKER, INTERRUPTION_MARKER, NEW_SUBMISSION_MARKER, PRIVACY_MARKER)
 
 
 def diagnosable(error: str) -> bool:
@@ -146,6 +149,13 @@ def bundle_snapshot(root: Path, run: Path, *,
     for key, name in ARTIFACT_FILES.items():
         if result["artifacts"][key]["sha256"] != "sha256:" + hashlib.sha256(contents[name]).hexdigest():
             raise UIError("Evidence changed during preparation. Validate and review the bundle again.")
+    # Both GitHub routes must check the final snapshot before any upload.
+    # The user can still inspect and download the private copy locally.
+    if not allow_unacceptable:
+        for name, data in contents.items():
+            issue = profile_paths.scan_stream(io.BytesIO(data), compressed=name.endswith(".gz"))
+            if issue:
+                raise UIError(f"Upload blocked. {name} {issue}")
     digest = hashlib.sha256(json.dumps({name: hashlib.sha256(content).hexdigest()
                                       for name, content in contents.items()}, sort_keys=True).encode()).hexdigest()
     return result, contents, digest

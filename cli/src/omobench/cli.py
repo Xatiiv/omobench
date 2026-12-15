@@ -26,7 +26,7 @@ from typing import Any
 from urllib.parse import urlsplit
 from uuid import uuid4
 
-from . import __version__, model_identity, model_proposal, result_provenance
+from . import __version__, model_identity, model_proposal, profile_paths, result_provenance
 
 
 GUIDELLM_VERSION = "0.7.3"
@@ -1673,14 +1673,6 @@ CREDENTIALLED_URL = re.compile(
 # else in the same evidence.
 LOOPBACK_URL = re.compile(
     r"https?://(?:127(?:\.\d{1,3}){3}|localhost|\[::1\]|0\.0\.0\.0)(?::\d{1,5})?")
-# A home directory names a person. The run directory and the checkout are
-# replaced first and usually cover it; this is the backstop for evidence that
-# mentions a path neither of those contains.
-HOME_DIRECTORIES = (
-    re.compile(r"(?<![\w.\-])/home/[^/\s\"':,;)\]]+"),
-    re.compile(r"(?<![\w.\-])/Users/[^/\s\"':,;)\]]+"),
-    re.compile(r"(?<![\w.\-])[A-Za-z]:[\\/]{1,2}Users[\\/]{1,2}[^\\/\s\"':,;)\]]+"),
-)
 
 
 # A secret that is not part of a URL: the runner writes the key it was given
@@ -1716,9 +1708,7 @@ def redact_loopback_endpoints(text: str) -> str:
 
 
 def redact_home_directories(text: str) -> str:
-    for pattern in HOME_DIRECTORIES:
-        text = pattern.sub("<HOME>", text)
-    return text
+    return profile_paths.redact_profiles(text)
 
 
 def redact_local_paths(text: str, run_directory: Path, root: Path) -> str:
@@ -1735,6 +1725,11 @@ def redact_local_paths(text: str, run_directory: Path, root: Path) -> str:
                      actual.resolve().as_posix()}:
             if form:
                 text = text.replace(form, placeholder)
+                # Console wrapping can split a directory anywhere, including
+                # inside the username. Only consume breaks in an exact match.
+                if "\n" in text and len(form) > 1:
+                    wrapped = r"(?:\r?\n[ \t]*)?".join(map(re.escape, form))
+                    text = re.sub(wrapped, placeholder, text)
     return text
 
 
@@ -1825,19 +1820,18 @@ def evidence_privacy_findings(text: str) -> list[str]:
             findings.append(f'a credential in the field "{field}"')
     if BEARER_TOKEN.search(text.replace(f"Bearer {CREDENTIAL_PLACEHOLDER}", "")):
         findings.append("an Authorization bearer token")
-    for label, pattern in (("a loopback address", LOOPBACK_URL),
-                           ("a home directory", HOME_DIRECTORIES[0]),
-                           ("a home directory", HOME_DIRECTORIES[1]),
-                           ("a home directory", HOME_DIRECTORIES[2])):
-        for found in dict.fromkeys(match.group(0) for match in pattern.finditer(text)):
-            findings.append(f"{label}: {found}")
+    if LOOPBACK_URL.search(text):
+        findings.append("a loopback address")
+    if profile_paths.contains_profile(text):
+        findings.append("a home directory")
     return findings
 
 
 def scan_evidence_privacy(directory: Path) -> dict[str, list[str]]:
     """Every distributable file in a bundle, including the compressed report."""
     return {name: evidence_privacy_findings(read_evidence_text(directory / name))
-            for name in EVIDENCE_FILENAMES if (directory / name).is_file()}
+            for name in (*EVIDENCE_FILENAMES, "result.json", "model-proposal.json")
+            if (directory / name).is_file()}
 
 
 def redact_run_evidence(
@@ -2529,9 +2523,11 @@ def _write_local_run(args: argparse.Namespace) -> int:
     # possibly on another day -- and none of this can be recovered afterwards.
     if outcome.execution is not None:
         environment["execution"] = outcome.execution.document()
-    environment_path.write_text(json.dumps(environment, indent=2) + "\n", encoding="utf-8")
+    environment_path.write_text(
+        redact_evidence(json.dumps(environment, indent=2) + "\n", endpoint=args.endpoint,
+                        run_directory=run_directory, root=root), encoding="utf-8")
     reproduce_path = run_directory / "reproduce.md"
-    reproduce_path.write_text(
+    reproduce = (
         "# Reproduce this local staging run\n\n"
         f"GuideLLM version: `{GUIDELLM_VERSION}`\n\n"
         + ("Transport: experimental Windows stdio bridge, HTTP/1.1, local reports only. "
@@ -2546,7 +2542,10 @@ def _write_local_run(args: argparse.Namespace) -> int:
         + "Replace `<LOCAL_ENDPOINT>` with the local OpenAI-compatible endpoint.\n\n"
         "```bash\n"
         f"{safe_command}\n"
-        "```\n",
+        "```\n"
+    )
+    reproduce_path.write_text(
+        redact_evidence(reproduce, endpoint=args.endpoint, run_directory=run_directory, root=root),
         encoding="utf-8",
     )
 
@@ -3242,8 +3241,7 @@ def run_scan_evidence(args: argparse.Namespace) -> int:
         return 2
     findings = scan_evidence_privacy(directory)
     total = sum(len(items) for items in findings.values())
-    for name in EVIDENCE_FILENAMES:
-        items = findings.get(name, [])
+    for name, items in findings.items():
         label = " (decompressed)" if name == COMPRESSED_EVIDENCE else ""
         print(f"{name}{label}: " + (f"{len(items)} to answer for" if items else "clean"))
         for item in items:

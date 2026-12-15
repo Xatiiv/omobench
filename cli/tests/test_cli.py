@@ -300,6 +300,34 @@ class EvidenceRedactionTests(unittest.TestCase):
             self.assertNotIn(name, redacted)
         self.assertEqual(redacted.count("<HOME>"), 3)
 
+    def test_mounted_profiles_and_escaped_windows_paths(self):
+        for raw in ("/mnt/c/Users/Example Person/AppData", "/mnt/Z/uSeRs/Example Person/files",
+                    r"C:\Users\Example Person\out", r"D:\\Users\\Example Person\\out",
+                    "/Users/Example Person/file", "/home/Example/file"):
+            with self.subTest(path=raw):
+                self.assertEqual(self.findings(raw), ["a home directory"])
+                safe = self.redact(raw)
+                self.assertNotIn("Example", safe)
+                self.assertNotIn("Person", safe)
+                self.assertEqual(self.findings(safe), [])
+        data = json.dumps({"file": r"C:\Users\Example Person\report", "count": 37})
+        self.assertEqual(json.loads(self.redact(data)), {"file": r"<HOME>\report", "count": 37})
+
+    def test_profile_names_do_not_swallow_adjacent_measurements(self):
+        self.assertEqual(self.redact("from /home/example, requests=50"), "from <HOME>, requests=50")
+        self.assertEqual(self.redact("/mnt/d/Users/Examp\n  le Name/log"), "<HOME>/log")
+        self.assertTrue(self.findings(r"\/mnt\/d\/Users\/Example\/log"))
+
+    def test_console_wrapping_inside_the_profile_and_checkout(self):
+        root = "/mnt/d/Users/Example Person/AppData/Local/OmoBench/source/" + "a" * 40
+        directory = root + "/.omobench-runs/ui/job-123/run-456"
+        for at in (9, 18, 77):
+            log = "writing '" + directory[:at] + "\r\n  " + directory[at:] + "/report.json'\n"
+            with self.subTest(at=at):
+                self.assertEqual(self.findings(log), ["a home directory"])
+                self.assertEqual(self.redact(log, run_directory=directory, root=root),
+                                 "writing '<RUN_DIRECTORY>/report.json'\n")
+
     def test_the_run_directory_wins_over_the_checkout_and_the_home(self) -> None:
         """Most specific first, or a staging path keeps somebody's layout."""
         redacted = self.redact("/home/p/co/.omobench-runs/r/out.json",
@@ -315,9 +343,9 @@ class EvidenceRedactionTests(unittest.TestCase):
         findings = self.findings(text)
         self.assertIn("a URL carrying credentials", findings)
         self.assertIn('a credential in the field "api_key"', findings)
-        self.assertIn("a loopback address: http://127.0.0.1:8099", findings)
-        self.assertIn("a home directory: /home/someone", findings)
-        for secret in ("sk-live-abcd", "u:p@box.example"):
+        self.assertIn("a loopback address", findings)
+        self.assertIn("a home directory", findings)
+        for secret in ("sk-live-abcd", "u:p@box.example", "someone", "127.0.0.1"):
             self.assertNotIn(secret, " ".join(findings))
 
     def test_what_redaction_removes_the_scan_no_longer_finds(self) -> None:

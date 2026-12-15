@@ -20,6 +20,11 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 
 ROOT = Path(__file__).resolve().parents[1]
+# The standalone validator must work in a checkout without a pip install.
+if (ROOT / "cli" / "src").is_dir() and str(ROOT / "cli" / "src") not in sys.path:
+    sys.path.insert(0, str(ROOT / "cli" / "src"))
+from omobench import profile_paths  # noqa: E402 (also used directly from source)
+
 SCHEMA_PATH = ROOT / "schema" / "benchmark-run.schema.json"
 RESULTS_PATH = ROOT / "results"
 CATALOG_PATH = ROOT / "catalog" / "models"
@@ -654,6 +659,14 @@ def proposal_errors(
     return errors
 
 
+def profile_error(path: Path, *, compressed: bool = False) -> str | None:
+    try:
+        with path.open("rb") as stream:
+            return profile_paths.scan_stream(stream, compressed=compressed)
+    except OSError:
+        return "could not be read for the privacy check"
+
+
 def validate_result(
     result_path: Path,
     validator: Draft202012Validator,
@@ -666,6 +679,12 @@ def validate_result(
 ) -> list[str]:
     errors: list[str] = []
     relative = result_path.relative_to(ROOT)
+    # Check before schema diagnostics can quote personal paths back into CI.
+    for metadata in (result_path, result_path.parent / PROPOSAL_FILENAME):
+        if metadata.is_file() and not metadata.is_symlink():
+            issue = profile_error(metadata)
+            if issue:
+                return [f"{relative}: privacy: {metadata.name} {issue}"]
     try:
         result: dict[str, Any] = json.loads(result_path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as error:
@@ -722,6 +741,9 @@ def validate_result(
                 f"{relative}: missing {artifact_name} at {artifact['path']}"
             )
             continue
+        issue = profile_error(artifact_path, compressed=artifact_name == "raw_runner_output")
+        if issue:
+            errors.append(f"{relative}: privacy: {artifact_name} {issue}")
         actual_hash = sha256(artifact_path)
         if actual_hash != artifact["sha256"]:
             errors.append(

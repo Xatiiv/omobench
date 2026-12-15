@@ -85,7 +85,15 @@ address, other loopback addresses, recognised credential fields and local
 folder paths with placeholders. This does not catch everything a file can
 contain, so inspect every file in the bundle before publishing.
 
-Nothing is uploaded by running or packaging. Publishing is optional: the panel
+**Windows privacy notice.** The 0.1.3 installer and the 0.1.4 candidate
+can leave account names in wrapped runner logs. Inspect the complete bundle,
+including the decompressed report, before any upload. If you see a personal
+path, keep the bundle local and follow the
+[redaction procedure](docs/submission-bundle.md#evidence-collected-before-that)
+using a current checkout. Files can become public on a branch before a pull
+request exists.
+
+Nothing is uploaded by running or packaging. Publishing is optional. The panel
 signs in to GitHub, shows you every file, and opens a pull request when you
 confirm. A pull request is not a published result. It is checked automatically,
 reviewed by a maintainer, merged, and appears on the website after the next
