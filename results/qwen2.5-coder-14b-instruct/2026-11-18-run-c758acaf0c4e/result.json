@@ -200,7 +200,7 @@
     },
     "runner_stdout_log": {
       "path": "guidellm.stdout.log",
-      "sha256": "sha256:309b389b405abef9a860fe8fadecbb67d664a3db3e40bc9476c78771d696ae72"
+      "sha256": "sha256:e940d722f397388330b34cb253b602089d8254eeeca3cc46bd86af6926a01f3a"
     },
     "environment_snapshot": {
       "path": "environment.json",
